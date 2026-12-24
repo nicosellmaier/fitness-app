@@ -1,61 +1,5 @@
 import SwiftUI
 
-/// Erinnerung auf "Heute": gestrigen Tag eintragen
-struct JournalPromptCard: View {
-    @Environment(DataStore.self) private var store
-
-    var body: some View {
-        let yesterday = Calendar.current.addDays(-1, to: Calendar.current.startOfDay(for: .now))
-        let key = JournalBehavior.key(yesterday)
-        if store.data.journal[key] == nil {
-            NavigationLink { JournalView(day: yesterday) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "book.closed.fill").font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                        .frame(width: 44, height: 44).background(Theme.sleep, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Journal für gestern").font(.subheadline.weight(.bold))
-                        Text("30 Sekunden. Daraus lernt die App, was deine Erholung beeinflusst.").font(.caption).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-                }
-                .padding(14)
-                .background(CardBackground(radius: 20))
-            }
-            .buttonStyle(.press)
-        }
-    }
-}
-
-struct JournalCard: View {
-    @Environment(DataStore.self) private var store
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let insights = JournalAnalysis.insights(journal: store.data.journal, behaviors: store.data.behaviors, recoveryByDay: model.recoveryByDay)
-        NavigationLink { JournalView(day: Calendar.current.addDays(-1, to: Calendar.current.startOfDay(for: .now))) } label: {
-            Card {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Journal").font(.headline)
-                        Spacer()
-                        Text("\(store.data.journal.count) Tage").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                        Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-                    }
-                    if let top = insights.first(where: \.significant) ?? insights.first {
-                        Text("\(top.label): Erholung \(top.diff >= 0 ? "+" : "−")\(Fmt.num(abs(top.diff))) Punkte am nächsten Morgen")
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(top.diff >= 0 ? Theme.good : Theme.warn)
-                    } else {
-                        Text("Nach je 5 Tagen mit und ohne ein Verhalten zeigt die App, wie es deine Erholung verändert.")
-                            .font(.footnote).foregroundStyle(Theme.soft)
-                    }
-                }
-            }
-        }
-        .buttonStyle(.press)
-    }
-}
-
 struct JournalView: View {
     @Environment(DataStore.self) private var store
     @Environment(AppModel.self) private var model
@@ -69,22 +13,11 @@ struct JournalView: View {
         let insights = JournalAnalysis.insights(journal: store.data.journal, behaviors: store.data.behaviors, recoveryByDay: model.recoveryByDay)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Button { day = Calendar.current.addDays(-1, to: day) } label: { Image(systemName: "chevron.left").frame(width: 40, height: 34) }
-                    Spacer()
-                    Text(Calendar.current.isDateInYesterday(day) ? "Gestern" : Calendar.current.isDateInToday(day) ? "Heute" : Fmt.shortDay(day))
-                        .font(.headline)
-                    Spacer()
-                    Button { day = Calendar.current.addDays(1, to: day) } label: { Image(systemName: "chevron.right").frame(width: 40, height: 34) }
-                        .disabled(Calendar.current.isDateInToday(day))
-                }
-                .foregroundStyle(Theme.text)
-
+                DayStepper(day: $day, first: Calendar.current.addDays(-90, to: .now))
                 VStack(spacing: 0) {
                     ForEach(store.data.behaviors) { b in
                         HStack(spacing: 10) {
-                            Image(systemName: b.icon).font(.footnote.weight(.bold)).foregroundStyle(Theme.sleep).frame(width: 22)
-                            Text(b.question).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                            Text(b.question).font(.body).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
                             answerButton("Nein", selected: answers[b.id] == false) { set(b.id, false, key) }
                             answerButton("Ja", selected: answers[b.id] == true) { set(b.id, true, key) }
@@ -95,12 +28,6 @@ struct JournalView: View {
                 }
                 .padding(.horizontal, 14)
                 .background(CardBackground(radius: 22))
-
-                Button { showAdd = true } label: {
-                    Label("Eigenes Verhalten hinzufügen", systemImage: "plus").font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .background(CardBackground(radius: 14))
-                }
 
                 SectionHeader("Was deine Erholung beeinflusst")
                 if insights.isEmpty {
@@ -117,7 +44,7 @@ struct JournalView: View {
                     }
                     .padding(.horizontal, 14)
                     .background(CardBackground(radius: 22))
-                    Text("Balken: Unterschied der Erholung am Morgen nach einem Ja gegenüber einem Nein, mit 95-%-Vertrauensbereich. Liegt der Bereich ganz auf einer Seite, ist der Effekt bei dir ziemlich sicher. Zusammenhang heißt nicht automatisch Ursache.")
+                    Text("Unterschied der Erholung am nächsten Morgen, mit 95-%-Bereich. Liegt der Balken ganz auf einer Seite, ist der Zusammenhang ziemlich sicher. Ursache heißt das nicht.")
                         .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 4)
                 }
             }
@@ -127,6 +54,11 @@ struct JournalView: View {
         .screenBackground()
         .navigationTitle("Journal")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { showAdd = true } label: { Image(systemName: "plus") }.accessibilityLabel("Eigenes Verhalten hinzufügen")
+            }
+        }
         .alert("Eigenes Verhalten", isPresented: $showAdd) {
             TextField("z.B. Magnesium genommen", text: $newLabel)
             Button("Hinzufügen") { addCustom() }
@@ -136,9 +68,9 @@ struct JournalView: View {
 
     private func answerButton(_ t: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t).font(.caption.weight(.bold)).frame(width: 46).padding(.vertical, 7)
-                .background(selected ? (t == "Ja" ? Theme.accent : Theme.muted) : Theme.card2, in: Capsule())
-                .foregroundStyle(selected ? Theme.bg : Theme.text)
+            Text(t).font(.caption.weight(.semibold)).frame(width: 46).padding(.vertical, 7)
+                .background(selected ? (t == "Ja" ? Theme.accent : Color(uiColor: .systemGray)) : Theme.card2, in: Capsule())
+                .foregroundStyle(selected ? Theme.onAccent : Theme.text)
         }
         .buttonStyle(.press)
     }
@@ -169,7 +101,7 @@ struct InsightRow: View {
                 Text(insight.label).font(.subheadline.weight(.semibold))
                 Spacer()
                 Text((insight.diff >= 0 ? "+" : "−") + Fmt.num(abs(insight.diff)) + " Punkte")
-                    .font(.subheadline.weight(.heavy)).foregroundStyle(insight.significant ? (insight.diff >= 0 ? Theme.good : Theme.warn) : Theme.muted)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(insight.significant ? (insight.diff >= 0 ? Theme.good : Theme.warn) : Theme.muted)
             }
             GeometryReader { geo in
                 let scale: Double = 30

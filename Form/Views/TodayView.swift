@@ -1,31 +1,24 @@
 import SwiftUI
-import WorkoutKit
 
+/// Heute beantwortet drei Fragen: Wie geht es mir? Was steht an? Was sollte ich wissen?
 struct TodayView: View {
     @Environment(AppModel.self) private var model
     @Environment(DataStore.self) private var store
     @Environment(\.switchTab) private var switchTab
     @AppStorage("trainingSeg") private var trainingSeg = 0
-    @State private var showSettings = false
-    @State private var showWatch = false
+    @State private var showProfile = false
     @State private var showPlanSetup = false
     @State private var coachPrompt: CoachPrompt?
 
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 16) {
                     if model.usingDemo { DemoBanner() }
-                    Text(greeting).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.muted).padding(.horizontal, 4)
-                    recoveryCard
-                    statsRow
-                    restrictionBanner
-                    cycleCard
-                    JournalPromptCard()
-                    planSection
-                    nutritionSection
-                    TonightCard()
-                    coachCard
+                    verdict
+                    rings
+                    dayList
+                    insight
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
@@ -34,269 +27,200 @@ struct TodayView: View {
             .refreshable { await model.load() }
             .navigationTitle("Heute")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { coachPrompt = CoachPrompt(text: nil) } label: { Image(systemName: "sparkles") }
                         .accessibilityLabel("Coach")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { showSettings = true } label: { Image(systemName: "gearshape") }
-                        .accessibilityLabel("Einstellungen")
+                    Button { showProfile = true } label: { Image(systemName: "person.crop.circle") }
+                        .accessibilityLabel("Profil und Einstellungen")
                 }
             }
             .sheet(item: $coachPrompt) { p in CoachView(initialPrompt: p.text) }
-            .sheet(isPresented: $showSettings) { SettingsView() }
+            .sheet(isPresented: $showProfile) { ProfileView() }
             .sheet(isPresented: $showPlanSetup) { PlanSetupView(existing: nil) }
         }
     }
 
-    private var greeting: String {
-        let name = store.data.profile.name
-        guard !name.isEmpty else { return Fmt.day(.now) }
-        let h = Calendar.current.component(.hour, from: .now)
-        let hi = h < 11 ? "Guten Morgen" : h < 18 ? "Hallo" : "Guten Abend"
-        return "\(hi), \(name) · " + Fmt.day(.now)
-    }
+    // MARK: Schluss des Tages
 
-    @ViewBuilder private var cycleCard: some View {
-        if let c = model.cycle {
-            NavigationLink { CycleView() } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "circle.dotted.circle").font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                        .frame(width: 44, height: 44).background(c.phase.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Zyklustag \(c.day) · \(c.phase.label)").font(.subheadline.weight(.bold))
-                        Text(c.phase.training).font(.caption).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Chevron()
-                }
-                .padding(14)
-                .background(CardBackground(radius: 20))
+    @ViewBuilder private var verdict: some View {
+        if let v = model.verdict {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(Fmt.day(.now)).font(.subheadline).foregroundStyle(Theme.muted)
+                Text(v.title).font(.title2.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Text(v.reason).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.press)
+            .padding(.horizontal, 4)
         }
     }
 
-    // MARK: Coach
+    // MARK: Drei Ringe
 
-    private var coachCard: some View {
-        Button { coachPrompt = CoachPrompt(text: "Gib mir mein Tagesbriefing") } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "sparkles").font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                    .frame(width: 44, height: 44).background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Tagesbriefing vom Coach").font(.subheadline.weight(.bold))
-                    Text("Erholung, Training, Essen und Schlaf für heute in einer Antwort").font(.caption).foregroundStyle(Theme.muted)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-            }
-            .padding(14)
-            .background(CardBackground(radius: 20))
-        }
-        .buttonStyle(.press)
-    }
-
-    // MARK: Einschränkungen
-
-    @ViewBuilder private var restrictionBanner: some View {
-        let r = store.restrictions
-        if !r.isEmpty {
-            NavigationLink { InjuryView() } label: {
-                Hint(icon: r.trainingPaused ? "cross.case.fill" : "bandage.fill",
-                     title: r.trainingPaused ? "Krankheitsmodus aktiv" : "Eingeschränkt: " + r.allReasons.joined(separator: ", "),
-                     text: restrictionText(r), color: Theme.bad)
-            }
-            .buttonStyle(.press)
-        }
-    }
-
-    private func restrictionText(_ r: Restrictions) -> String {
-        if r.trainingPaused { return "Kein Training, bis du dich gesund meldest. Plan und Kraft sind pausiert." }
-        var parts: [String] = []
-        if !r.runAllowed { parts.append("Laufen wird durch Alternativtraining ersetzt") } else if r.runEasyOnly { parts.append("Nur lockere Läufe") }
-        if !r.blockedRegions.isEmpty { parts.append("Kraftübungen für \(r.blockedRegions.map(\.label).sorted().joined(separator: ", ")) werden ersetzt") }
-        return parts.joined(separator: ". ") + "."
-    }
-
-    // MARK: Plan
-
-    @ViewBuilder private var planSection: some View {
-        if let plan = store.data.plan {
-            let today = Calendar.current.startOfDay(for: .now)
-            let wd = Calendar.current.component(.weekday, from: today)
-            let strengthDay = plan.settings.strengthDays.contains(wd)
-            SectionHeader("Training heute", trailing: plan.phase(on: today)?.name)
-            if let run = plan.run(on: today) {
-                todayRun(run, plan)
-            } else {
-                Card {
-                    HStack(spacing: 12) {
-                        Image(systemName: strengthDay ? "dumbbell.fill" : "bed.double.fill").font(.title3).foregroundStyle(strengthDay ? Theme.warn : Theme.muted)
-                            .frame(width: 40)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(strengthDay ? "Krafttag" : "Ruhetag").font(.headline)
-                            Text(strengthDay ? "Kein Lauf geplant. Zeit für eine Kraftroutine." : "Kein Lauf geplant. Erholung ist Teil des Plans.")
-                                .font(.footnote).foregroundStyle(Theme.soft)
-                        }
-                    }
-                }
-            }
-            if strengthDay, plan.run(on: today) != nil, store.restrictions.strengthAllowed {
-                Button { trainingSeg = 2; switchTab(1) } label: {
-                    Hint(icon: "dumbbell.fill", title: "Heute zusätzlich Kraft", text: "Am besten nach dem Lauf oder mit 6 Stunden Abstand.", color: Theme.warn)
-                }
-                .buttonStyle(.press)
-            }
-        } else {
-            SectionHeader("Training heute")
-            Button { showPlanSetup = true } label: {
-                Hint(icon: "flag.checkered", title: "Noch kein Trainingsplan",
-                     text: "Ziel und Datum eingeben, die App baut den Plan und passt ihn jeden Tag an deine Erholung an.", color: Theme.accent)
-            }
-            .buttonStyle(.press)
-        }
-    }
-
-    private func todayRun(_ run: PlannedRun, _ plan: TrainingPlan) -> some View {
-        let p = plan.paces
-        let km = p.totalMeters(run.structure) / 1000
-        return VStack(alignment: .leading, spacing: 12) {
-            NavigationLink { RunDetailView(runId: run.id) } label: {
-                HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: run.type.icon).font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                        .frame(width: 44, height: 44).background(run.type.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(run.title).font(.headline).multilineTextAlignment(.leading)
-                        if run.status == .done, let m = run.actualMeters, let s = run.actualSeconds {
-                            Text("Erledigt: \(Fmt.km(m)) in \(Fmt.clock(s))").font(.footnote.weight(.semibold)).foregroundStyle(Theme.good)
-                        } else if km > 0 && run.type != .cross {
-                            Text("\(Fmt.num(km, 1)) km · ca. \(Fmt.clock(p.totalSeconds(run.structure)))").font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                        Text(run.purpose).font(.footnote).foregroundStyle(Theme.soft).multilineTextAlignment(.leading).lineLimit(3)
-                    }
-                    Spacer(minLength: 0)
-                    Image(systemName: run.status == .done ? "checkmark.circle.fill" : "chevron.right")
-                        .foregroundStyle(run.status == .done ? Theme.good : Theme.muted)
-                }
-            }
-            .buttonStyle(.press)
-            if let a = run.adjusted {
-                Label(a, systemImage: "arrow.triangle.2.circlepath").font(.caption.weight(.semibold)).foregroundStyle(Theme.sleep)
-            }
-            if run.type.isQuality || run.type == .long, !run.structure.isEmpty {
-                StructureBar(structure: run.structure, paces: p, compact: true)
-            }
-            if run.status == .planned && run.type != .rest && !run.structure.isEmpty && WatchExport.isSupported {
-                Button { showWatch = true } label: {
-                    Label("An Apple Watch senden", systemImage: "applewatch").font(.subheadline.weight(.bold))
-                        .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .foregroundStyle(Theme.bg)
-                }
-                .workoutPreview(WatchExport.workoutPlan(for: run, paces: p), isPresented: $showWatch)
-            }
-        }
-        .padding(16)
-        .background(CardBackground(radius: 22))
-    }
-
-    // MARK: Ernährung
-
-    private var nutritionSection: some View {
-        let today = Calendar.current.startOfDay(for: .now)
-        let m = Macros.sum(store.entries(on: today))
-        let t = store.nutritionTargets(model: model, day: today)
-        return Button { switchTab(2) } label: {
-            HStack(spacing: 14) {
-                ZStack {
-                    Ring(progress: m.kcal / max(1, t.kcal), color: Theme.accent, lineWidth: 7)
-                    Image(systemName: "fork.knife").font(.footnote.weight(.bold)).foregroundStyle(Theme.accent)
-                }
-                .frame(width: 46, height: 46)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(m.kcal > 0 ? "\(Fmt.num(m.kcal)) von \(Fmt.num(t.kcal)) kcal" : "Ziel heute \(Fmt.num(t.kcal)) kcal").font(.subheadline.weight(.bold))
-                    Text("Eiweiß \(Fmt.num(m.protein)) / \(Fmt.num(t.protein)) g" + (t.plannedBonus > 0 ? " · Trainingstag" : ""))
-                        .font(.caption).foregroundStyle(Theme.muted)
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-            }
-            .padding(14)
-            .background(CardBackground(radius: 20))
-        }
-        .buttonStyle(.press)
-    }
-
-    @ViewBuilder private var recoveryCard: some View {
-        if let r = model.recoveryToday {
+    private var rings: some View {
+        let r = model.recoveryToday
+        let n = model.lastNight
+        let need = model.needForLastNight
+        let target = Analytics.strainTarget(r)
+        let strain = model.strainToday
+        return HStack(alignment: .top, spacing: 8) {
             NavigationLink { DayDetailView(day: .now) } label: {
-                HStack(spacing: 18) {
-                    ZStack {
-                        Ring(progress: Double(r.score) / 100, color: r.color, lineWidth: 13)
-                        VStack(spacing: 0) {
-                            Text("\(r.score)").font(.system(size: 36, weight: .heavy)).contentTransition(.numericText())
-                            Text("Erholung").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                        }
-                    }
-                    .frame(width: 124, height: 124)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(r.label).font(.headline.weight(.bold)).foregroundStyle(r.color)
-                        Text(r.text).font(.footnote).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                            .multilineTextAlignment(.leading)
-                        HStack(spacing: 4) {
-                            Text("Details").font(.caption.weight(.bold))
-                            Image(systemName: "chevron.right").font(.caption2.weight(.bold))
-                        }
-                        .foregroundStyle(r.color)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(20)
-                .background(CardBackground(radius: 26, tint: r.color))
+                ring("Erholung", r.map { "\($0.score)" } ?? "–", r.map { $0.score >= 67 ? "Hoch" : $0.score >= 34 ? "Mittel" : "Niedrig" } ?? "Keine Nacht",
+                     Double(r?.score ?? 0) / 100, r?.color ?? Theme.muted)
             }
             .buttonStyle(.press)
-        } else {
-            Card {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("Noch keine Erholung berechnet").font(.headline)
-                    Text("Trag die Watch eine Nacht lang, dann gibt es morgen früh den ersten Wert.")
-                        .font(.footnote).foregroundStyle(Theme.soft)
-                }
-            }
-        }
-    }
-
-    private var statsRow: some View {
-        let t = model.today
-        let night = model.lastNight
-        let hrvB = Analytics.baseline(model.days, before: max(0, model.days.count - 1), \.hrv)
-        let target = Analytics.strainTarget(model.recoveryToday)
-        return HStack(spacing: 8) {
             NavigationLink { SleepView() } label: {
-                StatTile(title: "Schlaf", value: night.map { Fmt.hm($0.asleep) } ?? "–", unit: "h",
-                         note: night.map { "Score \(model.sleepScore($0))" }, noteColor: Theme.sleep)
-            }
-            .buttonStyle(.press)
-            NavigationLink { MetricDetailView(kind: .hrv) } label: {
-                StatTile(title: "HRV", value: t?.hrv.map { Fmt.num($0) } ?? "–", unit: "ms",
-                         note: deltaText(t?.hrv, hrvB?.mean, unit: ""), noteColor: (t?.hrv ?? 0) >= (hrvB?.mean ?? 0) ? Theme.good : Theme.warn)
+                ring("Schlaf", n.map { Fmt.hm($0.asleep) } ?? "–", "von \(Fmt.hm(need)) h",
+                     (n?.asleep ?? 0) / max(1, need), Theme.sleep)
             }
             .buttonStyle(.press)
             NavigationLink { StrainDetailView() } label: {
-                StatTile(title: "Belastung", value: Fmt.num(model.strainToday, 1), unit: "/21",
-                         note: "Ziel \(Int(target.lowerBound))–\(Int(target.upperBound))", noteColor: Theme.warn)
+                ring("Belastung", Fmt.num(strain, 1), "Ziel \(Int(target.lowerBound))–\(Int(target.upperBound))",
+                     strain / max(1, target.upperBound), Theme.load)
+            }
+            .buttonStyle(.press)
+        }
+        .padding(.vertical, 18)
+        .padding(.horizontal, 12)
+        .background(CardBackground())
+    }
+
+    private func ring(_ title: String, _ value: String, _ note: String, _ p: Double, _ color: Color) -> some View {
+        VStack(spacing: 8) {
+            ZStack {
+                Ring(progress: p, color: color, lineWidth: 9)
+                Text(value).font(.system(size: 22, weight: .semibold, design: .rounded)).contentTransition(.numericText())
+                    .lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 14)
+            }
+            .frame(width: 88, height: 88)
+            VStack(spacing: 1) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
+                Text(note).font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: Dein Tag
+
+    @ViewBuilder private var dayList: some View {
+        let today = Calendar.current.startOfDay(for: .now)
+        let yesterday = Calendar.current.addDays(-1, to: today)
+        SectionHeader("Dein Tag")
+        RowGroup {
+            restrictionRow
+            sessionRow
+            trainingRows(today)
+            foodRow(today)
+            if let p = model.sleepPlan {
+                NavigationLink { SleepPlanView() } label: {
+                    ListRow(icon: "bed.double.fill", color: Theme.sleep, title: "Ins Bett um \(Fmt.time(p.bedtime))", subtitle: "Wecker \(Fmt.time(p.wake))")
+                }
+                .buttonStyle(.press)
+            }
+            if store.data.journal[JournalBehavior.key(yesterday)] == nil {
+                NavigationLink { JournalView(day: yesterday) } label: {
+                    ListRow(icon: "square.and.pencil", color: Color(uiColor: .systemGray), title: "Journal für gestern", subtitle: "30 Sekunden")
+                }
+                .buttonStyle(.press)
+            }
+            if let c = model.cycle {
+                NavigationLink { CycleView() } label: {
+                    ListRow(icon: "circle.dotted.circle", color: c.phase.color, title: "Zyklustag \(c.day)", subtitle: c.phase.label)
+                }
+                .buttonStyle(.press)
+            }
+        }
+    }
+
+    @ViewBuilder private var restrictionRow: some View {
+        let r = store.restrictions
+        if !r.isEmpty {
+            NavigationLink { InjuryView() } label: {
+                ListRow(icon: r.trainingPaused ? "cross.case.fill" : "bandage.fill", color: Theme.bad,
+                        title: r.allReasons.joined(separator: ", "), subtitle: r.trainingPaused ? "Training pausiert" : "Plan ist angepasst")
             }
             .buttonStyle(.press)
         }
     }
 
-    private func deltaText(_ v: Double?, _ base: Double?, unit: String) -> String? {
-        guard let v, let base else { return nil }
-        let d = v - base
-        return (d >= 0 ? "+" : "−") + Fmt.num(abs(d)) + unit + " vs. Ø"
+    @ViewBuilder private var sessionRow: some View {
+        if let s = store.activeSession {
+            Button { trainingSeg = 3; switchTab(1) } label: {
+                ListRow(icon: "timer", color: Theme.good, title: "\(s.name) läuft", subtitle: "\(s.doneSets) Sätze geschafft")
+            }
+            .buttonStyle(.press)
+        }
     }
 
+    @ViewBuilder private func trainingRows(_ today: Date) -> some View {
+        if let plan = store.data.plan {
+            let run = plan.run(on: today)
+            let strengthDay = plan.settings.strengthDays.contains(Calendar.current.component(.weekday, from: today)) && store.restrictions.strengthAllowed
+            if let run {
+                NavigationLink { RunDetailView(runId: run.id) } label: {
+                    ListRow(icon: run.type.icon, title: run.title, subtitle: plan.brief(run), value: run.status == .done ? "✓" : nil, valueColor: Theme.good)
+                }
+                .buttonStyle(.press)
+            }
+            if strengthDay && store.activeSession == nil {
+                let done = store.data.sessions.contains { Calendar.current.isDateInToday($0.start) }
+                Button { trainingSeg = 2; switchTab(1) } label: {
+                    ListRow(icon: "dumbbell.fill", color: Theme.lift, title: "Krafttraining", subtitle: done ? "Erledigt" : run == nil ? "Routine wählen" : "Nach dem Lauf",
+                            value: done ? "✓" : nil, valueColor: Theme.good)
+                }
+                .buttonStyle(.press)
+            }
+            if run == nil && !strengthDay {
+                ListRow(icon: "leaf.fill", color: Theme.good, title: "Ruhetag", subtitle: "Erholung ist Teil des Plans", chevron: false)
+            }
+        } else {
+            Button { showPlanSetup = true } label: {
+                ListRow(icon: "flag.checkered", title: "Laufplan erstellen", subtitle: "Ziel und Datum reichen")
+            }
+            .buttonStyle(.press)
+        }
+    }
+
+    private func foodRow(_ today: Date) -> some View {
+        let m = Macros.sum(store.entries(on: today))
+        let t = store.nutritionTargets(model: model, day: today)
+        let left: Double = t.kcal - m.kcal
+        return Button { switchTab(2) } label: {
+            ListRow(icon: "fork.knife", color: Theme.food,
+                    title: m.kcal > 0 ? (left >= 0 ? "Noch \(Fmt.num(left)) kcal" : "\(Fmt.num(-left)) kcal über dem Ziel") : "Ziel \(Fmt.num(t.kcal)) kcal",
+                    subtitle: "Eiweiß \(Fmt.num(m.protein)) von \(Fmt.num(t.protein)) g")
+        }
+        .buttonStyle(.press)
+    }
+
+    // MARK: Erkenntnis
+
+    @ViewBuilder private var insight: some View {
+        if let f = model.findings.first {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Erkenntnis").font(.title3.weight(.semibold))
+                Spacer()
+                if model.findings.count > 1 {
+                    NavigationLink("Alle \(model.findings.count)") { FindingsView() }.font(.subheadline)
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 18)
+            FindingCard(finding: f)
+        }
+    }
+}
+
+extension TrainingPlan {
+    /// Eine Zeile zu einem geplanten oder erledigten Lauf
+    func brief(_ r: PlannedRun) -> String {
+        if r.status == .done, let m = r.actualMeters, let s = r.actualSeconds { return "\(Fmt.km(m)) in \(Fmt.clock(s))" }
+        if r.type == .rest { return "Erholung" }
+        if r.type == .cross { return "Rad, Schwimmen oder Crosstrainer" }
+        let km: Double = paces.totalMeters(r.structure) / 1000
+        guard km > 0 else { return r.type.label }
+        return "\(Fmt.num(km, 1)) km, etwa \(Fmt.clock(paces.totalSeconds(r.structure)))"
+    }
 }
 
 struct StageBar: View {
@@ -321,19 +245,17 @@ struct WorkoutRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: item.icon)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(item.kind.color)
-                .frame(width: 40, height: 40)
-                .background(item.kind.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            IconTile(icon: item.icon, color: item.kind.color)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.subheadline.weight(.bold))
-                Text(subtitle).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(item.name).font(.body).foregroundStyle(Theme.text)
+                Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
             }
             Spacer(minLength: 4)
-            Badge(text: item.kind.label, color: item.kind.color)
+            Chevron()
         }
+        .padding(.horizontal, 16)
         .padding(.vertical, 11)
+        .rowLine(inset: 56)
         .contentShape(Rectangle())
     }
 
@@ -342,7 +264,6 @@ struct WorkoutRow: View {
         if let d = item.distance, d > 200 { parts.append(Fmt.km(d)) }
         parts.append(Fmt.clock(item.duration))
         if let p = item.pace, item.kind == .endurance { parts.append(Fmt.pace(p) + "/km") }
-        if let hr = item.avgHR { parts.append("Ø \(Int(hr)) bpm") }
         return parts.joined(separator: " · ")
     }
 }

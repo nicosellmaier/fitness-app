@@ -12,36 +12,35 @@ struct WidgetGallery: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if page == 0 {
-                    label("Erholung · klein")
-                    HStack(spacing: 22) {
+                    label("Klein und Sperrbildschirm")
+                    HStack(spacing: 12) {
                         tile(RecoveryWidgetView(entry: entry, fixedFamily: .systemSmall), w: 170, h: 170)
                         VStack(alignment: .leading, spacing: 10) {
                             lockCircular(entry)
                             lockRect(entry)
                         }
+                        .padding(12)
+                        .background(Color(uiColor: .darkGray), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
                     }
-                    label("Heute · mittel")
+                    label("Mittel")
                     tile(TodayWidgetView(entry: entry), w: 364, h: 170)
-                    label("Trainingswoche · groß")
+                    label("Groß")
                     tile(WeekWidgetView(entry: entry), w: 364, h: 382)
                 } else {
-                    label("Satzpause · Sperrbildschirm")
+                    label("Satzpause auf dem Sperrbildschirm")
                     LockScreenRest(state: sampleRest, session: "Oberkörper")
                         .frame(width: 364)
-                        .background(Theme.bg.opacity(0.92), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    label("Satzpause · Dynamic Island ausgeklappt")
+                        .background(Theme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    label("Dynamic Island ausgeklappt")
                     expandedIsland
-                    label("Satzpause · Dynamic Island kompakt")
+                    label("Dynamic Island kompakt")
                     compactIsland
                 }
             }
             .padding(.horizontal, 19)
             .padding(.vertical, 12)
         }
-        .background(
-            LinearGradient(colors: [Color(hex: 0x1E2A16), Color(hex: 0x0E1320), Color(hex: 0x06070A)], startPoint: .topLeading, endPoint: .bottom)
-                .ignoresSafeArea()
-        )
+        .screenBackground()
         .navigationTitle("Widgets")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -51,13 +50,13 @@ struct WidgetGallery: View {
     }
 
     private func label(_ t: String) -> some View {
-        Text(t.uppercased()).font(.caption2.weight(.heavy)).foregroundStyle(.white.opacity(0.6))
+        Text(t).font(.footnote).foregroundStyle(Theme.muted)
     }
 
     private func tile<V: View>(_ v: V, w: CGFloat, h: CGFloat) -> some View {
         v.padding(16)
             .frame(width: w, height: h)
-            .background(Theme.bg, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
@@ -71,7 +70,7 @@ struct WidgetGallery: View {
                 .rotationEffect(.degrees(-90)).padding(5)
             VStack(spacing: 0) {
                 Image(systemName: "heart.fill").font(.system(size: 9))
-                Text(score.map { "\($0)" } ?? "–").font(.system(size: 20, weight: .bold, design: .rounded))
+                Text(score.map { "\($0)" } ?? "–").font(.system(size: 20, weight: .semibold, design: .rounded))
             }
             .foregroundStyle(.white)
         }
@@ -81,7 +80,7 @@ struct WidgetGallery: View {
     private func lockRect(_ e: SnapEntry) -> some View {
         RecoveryWidgetView(entry: e, fixedFamily: .accessoryRectangular)
             .foregroundStyle(.white)
-            .frame(width: 160, height: 68, alignment: .leading)
+            .frame(width: 150, height: 68, alignment: .leading)
     }
 
     private var expandedIsland: some View {
@@ -89,12 +88,12 @@ struct WidgetGallery: View {
         return VStack(spacing: 10) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label("Pause", systemImage: "timer").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                    Label("Pause", systemImage: "timer").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                     Text(st.exercise).font(.caption).foregroundStyle(Theme.soft)
                 }
                 Spacer()
                 Text(timerInterval: restCountdown(st), countsDown: true)
-                    .font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit()
+                    .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
                     .foregroundStyle(.white).multilineTextAlignment(.trailing).frame(width: 90)
             }
             ProgressView(timerInterval: restProgress(st), countsDown: true) { EmptyView() } currentValueLabel: { EmptyView() }
@@ -109,6 +108,7 @@ struct WidgetGallery: View {
         .padding(.vertical, 18)
         .frame(width: 364)
         .background(.black, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
+        .environment(\.colorScheme, .dark)
     }
 
     private var compactIsland: some View {
@@ -116,7 +116,7 @@ struct WidgetGallery: View {
             Image(systemName: "dumbbell.fill").foregroundStyle(Theme.accent)
             Spacer()
             Text(timerInterval: restCountdown(sampleRest), countsDown: true)
-                .monospacedDigit().font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                .monospacedDigit().font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                 .frame(maxWidth: 46)
         }
         .padding(.horizontal, 14)

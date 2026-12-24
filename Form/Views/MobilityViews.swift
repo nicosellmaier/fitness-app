@@ -82,31 +82,21 @@ struct MobilityListView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let i = active.first, let r = MobilityRoutine.recommended(for: i.region) {
-                    NavigationLink { MobilityPlayerView(routine: r) } label: {
-                        Hint(icon: "bandage.fill", title: "Empfohlen bei \(i.title): \(r.name)", text: "Täglich \(r.minutes) Minuten. Sanft, schmerzfrei, regelmäßig.", color: Theme.bad)
-                    }
-                    .buttonStyle(.press)
-                }
-                ForEach(MobilityRoutine.all) { r in
-                    NavigationLink { MobilityPlayerView(routine: r) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: r.icon).font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                                .frame(width: 44, height: 44).background(Theme.good, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(r.name).font(.subheadline.weight(.bold))
-                                Text("\(r.minutes) min · \(r.steps.count) Übungen · \(r.when)").font(.caption).foregroundStyle(Theme.muted).lineLimit(2).multilineTextAlignment(.leading)
-                            }
-                            Spacer()
-                            Chevron()
+                    RowGroup {
+                        NavigationLink { MobilityPlayerView(routine: r) } label: {
+                            ListRow(icon: "bandage.fill", color: Theme.bad, title: r.name, subtitle: "Empfohlen bei \(i.title), täglich \(r.minutes) min")
                         }
-                        .padding(14)
-                        .background(CardBackground(radius: 20))
                     }
-                    .buttonStyle(.press)
                 }
-                Text("Dehnen macht nicht schneller, aber Mobility hält Hüfte, Sprunggelenk und Brustwirbelsäule beweglich, und genau dort entstehen die meisten Laufverletzungen. Kräftigende Übungen (Wadenheben, Tibialis) sind Reha und Prävention zugleich.")
-                    .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 4)
+                RowGroup {
+                    ForEach(MobilityRoutine.all) { r in
+                        NavigationLink { MobilityPlayerView(routine: r) } label: {
+                            ListRow(icon: r.icon, color: Theme.good, title: r.name, subtitle: "\(r.minutes) min, \(r.when)")
+                        }
+                    }
+                }
             }
+            .buttonStyle(.press)
             .padding(.horizontal, 16)
             .padding(.bottom, 30)
         }
@@ -134,12 +124,11 @@ struct MobilityPlayerView: View {
         VStack(spacing: 20) {
             if finished {
                 Spacer()
-                Image(systemName: "checkmark.seal.fill").font(.system(size: 60)).foregroundStyle(Theme.good).symbolEffect(.bounce, options: .nonRepeating)
-                Text("Fertig").font(.title.weight(.heavy))
-                Text("\(routine.minutes) Minuten für deinen Körper. Morgen wieder.").font(.footnote).foregroundStyle(Theme.soft)
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 60)).foregroundStyle(Theme.good).symbolEffect(.bounce, options: .nonRepeating)
+                Text("Fertig").font(.title.weight(.semibold))
+                Text("\(routine.minutes) Minuten geschafft.").font(.footnote).foregroundStyle(Theme.soft)
                 Spacer()
-                Button { dismiss() } label: { Text("Schließen").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15).background(Theme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.bg) }
-                    .buttonStyle(.press)
+                Button("Fertig") { dismiss() }.buttonStyle(.main)
             } else {
                 Bar(fraction: Double(elapsed) / Double(max(1, total)), color: Theme.good, height: 6)
                 Text("\(index + 1) von \(routine.steps.count) · noch \(Fmt.clock(Double(total - elapsed)))").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
@@ -147,14 +136,14 @@ struct MobilityPlayerView: View {
                 ZStack {
                     Ring(progress: Double(step.seconds - remaining) / Double(max(1, step.seconds)), color: Theme.good, lineWidth: 14)
                     VStack(spacing: 2) {
-                        Text("\(remaining)").font(.system(size: 64, weight: .heavy)).monospacedDigit().contentTransition(.numericText())
+                        Text("\(remaining)").font(.system(size: 64, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
                         Text("Sekunden").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                     }
                 }
                 .frame(width: 220, height: 220)
                 VStack(spacing: 6) {
-                    if let s = step.side { Badge(text: s.uppercased(), color: Theme.good) }
-                    Text(step.name).font(.title2.weight(.heavy)).multilineTextAlignment(.center)
+                    if let s = step.side { Badge(text: s, color: Theme.good) }
+                    Text(step.name).font(.title2.weight(.semibold)).multilineTextAlignment(.center)
                     Text(step.cue).font(.subheadline).foregroundStyle(Theme.soft).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 8)
@@ -168,7 +157,7 @@ struct MobilityPlayerView: View {
                     Button { running.toggle() } label: {
                         Label(running ? "Pause" : (remaining == step.seconds && index == 0 ? "Start" : "Weiter"), systemImage: running ? "pause.fill" : "play.fill")
                             .font(.headline).frame(maxWidth: .infinity).frame(height: 56)
-                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).foregroundStyle(Theme.bg)
+                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).foregroundStyle(Theme.onAccent)
                     }
                     .buttonStyle(.press)
                     Button { next() } label: { Image(systemName: "forward.fill").font(.headline).frame(width: 56, height: 56).background(CardBackground(radius: 18)) }
@@ -178,7 +167,7 @@ struct MobilityPlayerView: View {
             }
         }
         .padding(20)
-        .background(ScreenGlow(color: Theme.good))
+        .background(Theme.bg.ignoresSafeArea())
         .navigationTitle(routine.name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { remaining = step.seconds }

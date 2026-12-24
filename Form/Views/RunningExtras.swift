@@ -12,23 +12,22 @@ struct RPEPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(title).font(.headline)
+                Text(title).font(.subheadline.weight(.semibold))
                 Spacer()
-                if let v = value { Text("\(v) · \(labels[v])").font(.caption.weight(.bold)).foregroundStyle(color(v)) }
+                if let v = value { Text(labels[v].capitalizedFirst).font(.subheadline).foregroundStyle(color(v)) }
             }
             HStack(spacing: 5) {
                 ForEach(1...10, id: \.self) { i in
                     Button { withAnimation(.snappy) { value = value == i ? nil : i } } label: {
-                        Text("\(i)").font(.caption.weight(.heavy))
+                        Text("\(i)").font(.caption.weight(.semibold))
                             .frame(maxWidth: .infinity).frame(height: 36)
                             .background(value == i ? color(i) : Theme.card2, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .foregroundStyle(value == i ? Theme.bg : Theme.text)
+                            .foregroundStyle(value == i ? Theme.onAccent : Theme.text)
                     }
                     .buttonStyle(.press)
                 }
             }
             .sensoryFeedback(.selection, trigger: value)
-            Text("Gefühlte Anstrengung von 1 (Spaziergang) bis 10 (alles gegeben). Macht Belastung und Plan genauer.").font(.caption2).foregroundStyle(Theme.muted)
         }
     }
 
@@ -51,7 +50,7 @@ struct WorkoutNoteCard: View {
                     if !shoes.isEmpty {
                         Divider().overlay(Theme.line)
                         HStack {
-                            Label("Schuh", systemImage: "shoe.fill").font(.subheadline.weight(.bold))
+                            Label("Schuh", systemImage: "shoe.fill").font(.subheadline.weight(.semibold))
                             Spacer()
                             Picker("Schuh", selection: Binding(get: { note.shoeId }, set: { note.shoeId = $0; save() })) {
                                 Text("Standard").tag(UUID?.none)
@@ -82,38 +81,6 @@ struct WorkoutNoteCard: View {
 
 // MARK: Bestzeiten
 
-struct RecordsCard: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let bests = Records.bests(model.workouts)
-        if !bests.isEmpty {
-            NavigationLink { RecordsView() } label: {
-                Card {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Label("Bestzeiten", systemImage: "trophy.fill").font(.headline).foregroundStyle(Theme.accent)
-                            Spacer()
-                            Chevron()
-                        }
-                        HStack(spacing: 8) {
-                            ForEach(bests.prefix(3)) { b in
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(b.label).font(.caption2).foregroundStyle(Theme.muted)
-                                    Text((b.estimated ? "≈" : "") + Fmt.clock(b.seconds)).font(.subheadline.weight(.heavy))
-                                    Text(Fmt.pace(b.pace) + "/km").font(.caption2).foregroundStyle(Theme.soft)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                    }
-                }
-            }
-            .buttonStyle(.press)
-        }
-    }
-}
-
 struct RecordsView: View {
     @Environment(AppModel.self) private var model
 
@@ -124,55 +91,32 @@ struct RecordsView: View {
         let streak = Records.streakWeeks(model.workouts)
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                VStack(spacing: 0) {
-                    ForEach(bests) { b in
-                        NavigationLink { WorkoutDetailView(item: b.workout) } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "trophy.fill").foregroundStyle(Theme.accent).frame(width: 26)
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(b.label).font(.subheadline.weight(.bold))
-                                    Text("\(Fmt.shortDay(b.workout.start)) · \(b.workout.name)" + (b.estimated ? " · aus dem Schnitt geschätzt" : "")).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
-                                }
-                                Spacer()
-                                VStack(alignment: .trailing, spacing: 1) {
-                                    Text((b.estimated ? "≈ " : "") + Fmt.clock(b.seconds)).font(.subheadline.weight(.heavy)).monospacedDigit()
-                                    Text(Fmt.pace(b.pace) + "/km").font(.caption2).foregroundStyle(Theme.soft)
-                                }
-                                Chevron()
+                if bests.isEmpty {
+                    ContentUnavailableView("Noch keine Bestzeiten", systemImage: "trophy", description: Text("Sie entstehen aus deinen Läufen in Apple Health."))
+                } else {
+                    RowGroup {
+                        ForEach(bests) { b in
+                            NavigationLink { WorkoutDetailView(item: b.workout) } label: {
+                                ListRow(title: b.label, subtitle: Fmt.shortDay(b.workout.start) + (b.estimated ? ", geschätzt" : ""),
+                                        value: (b.estimated ? "≈ " : "") + Fmt.clock(b.seconds), valueColor: Theme.text)
                             }
-                            .padding(.vertical, 11)
                         }
-                        .buttonStyle(.press)
-                        if b.id != bests.last?.id { Divider().overlay(Theme.line) }
                     }
+                    .buttonStyle(.press)
                 }
-                .padding(.horizontal, 16)
-                .background(CardBackground(radius: 20))
-                HStack(spacing: 8) {
-                    StatTile(title: "Längster Lauf", value: longest.map { Fmt.km($0.distance ?? 0) } ?? "–", note: longest.map { Fmt.shortDay($0.start) })
-                    StatTile(title: "Größte Woche", value: week.map { Fmt.num($0.1, 1) + " km" } ?? "–", note: week.map { "ab \(Fmt.shortDay($0.0))" })
-                }
-                HStack(spacing: 8) {
-                    StatTile(title: "Wochen in Folge", value: "\(streak)", note: "mit Training")
-                    StatTile(title: "VO2max Bestwert", value: model.vo2.max { $0.value < $1.value }.map { Fmt.num($0.value, 1) } ?? "–", note: model.vo2.max { $0.value < $1.value }.map { Fmt.shortDay($0.date) })
+                RowGroup {
+                    if let l = longest { ListRow(title: "Längster Lauf", subtitle: Fmt.shortDay(l.start), value: Fmt.km(l.distance ?? 0), chevron: false) }
+                    if let w = week { ListRow(title: "Größte Woche", subtitle: "Ab \(Fmt.shortDay(w.0))", value: Fmt.num(w.1, 1) + " km", chevron: false) }
+                    ListRow(title: "Wochen in Folge", value: "\(streak)", chevron: false)
                 }
                 if let v = model.vo2.last {
-                    Card {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Was dein Form-Wert hergibt").font(.headline)
-                            Text("Aus VO2max \(Fmt.num(v.value, 1)) (Daniels-Tabelle). Realistisch nach gezieltem Training, nicht ab morgen.").font(.caption).foregroundStyle(Theme.muted)
-                            ForEach(RaceDistance.allCases.filter { $0 != .ultra50 }) { d in
-                                HStack {
-                                    Text(d.label).font(.subheadline)
-                                    Spacer()
-                                    Text(Fmt.clock(VDOT.raceTime(meters: d.meters, vdot: v.value))).font(.subheadline.weight(.bold)).monospacedDigit()
-                                }
-                            }
+                    SectionHeader("Möglich mit deiner VO2max")
+                    RowGroup {
+                        ForEach(RaceDistance.allCases.filter { $0 != .ultra50 }) { d in
+                            ListRow(title: d.label, value: Fmt.clock(VDOT.raceTime(meters: d.meters, vdot: v.value)), chevron: false)
                         }
                     }
                 }
-                Text("Bestzeiten entstehen aus deinen Läufen in Apple Health. Bei Läufen, die deutlich länger sind als die Distanz, wird aus dem Durchschnittstempo geschätzt (≈).")
-                    .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 30)
@@ -180,6 +124,11 @@ struct RecordsView: View {
         .screenBackground()
         .navigationTitle("Bestzeiten")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                InfoButton(title: "Bestzeiten", text: "Die Zeiten kommen aus deinen Läufen in Apple Health. War ein Lauf deutlich länger als die Distanz, schätzt die App aus dem Durchschnittstempo (≈).\n\nDie möglichen Zeiten rechnet die App aus deiner VO2max nach Daniels. Sie sind mit gezieltem Training realistisch, nicht ab morgen.")
+            }
+        }
     }
 }
 
@@ -201,11 +150,11 @@ struct ShoesView: View {
                 Button { editing = s } label: {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(s.name).font(.subheadline.weight(.bold)).foregroundStyle(s.retired ? Theme.muted : Theme.text)
+                            Text(s.name).font(.subheadline.weight(.semibold)).foregroundStyle(s.retired ? Theme.muted : Theme.text)
                             if s.isDefault && !s.retired { Badge(text: "STANDARD", color: Theme.accent) }
                             if s.retired { Badge(text: "AUSGEMUSTERT", color: Theme.muted) }
                             Spacer()
-                            Text("\(Fmt.num(km)) / \(Fmt.num(s.limitKm)) km").font(.subheadline.weight(.heavy)).foregroundStyle(km >= s.limitKm ? Theme.bad : km >= s.limitKm * 0.85 ? Theme.warn : Theme.text)
+                            Text("\(Fmt.num(km)) / \(Fmt.num(s.limitKm)) km").font(.subheadline.weight(.semibold)).foregroundStyle(km >= s.limitKm ? Theme.bad : km >= s.limitKm * 0.85 ? Theme.warn : Theme.text)
                         }
                         Bar(fraction: km / max(1, s.limitKm), color: km >= s.limitKm ? Theme.bad : km >= s.limitKm * 0.85 ? Theme.warn : Theme.good, height: 6)
                         if km >= s.limitKm * 0.85 && !s.retired {
@@ -287,89 +236,87 @@ struct RaceDayView: View {
             let rp = RacePlan.make(distance: meters, targetSeconds: target, maxHR: model.maxHR, start: start)
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(plan.settings.raceName.isEmpty ? plan.settings.distance.label : plan.settings.raceName).font(.title2.weight(.heavy))
-                        Text("\(Fmt.day(plan.raceDay)) · noch \(max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: plan.raceDay).day ?? 0)) Tage").font(.footnote).foregroundStyle(Theme.muted)
-                        HStack(spacing: 8) {
-                            StatTile(title: "Zielzeit", value: Fmt.clock(target), note: "Prognose \(Fmt.clock(predicted))", noteColor: target <= predicted ? Theme.warn : Theme.good)
-                            StatTile(title: "Zielpace", value: Fmt.pace(rp.goalPace), unit: "/km")
-                            StatTile(title: "Puls-Deckel", value: "\(rp.hrCap)", unit: "bpm", note: "erste Hälfte")
-                        }
-                        HStack {
-                            Text("Zielzeit anpassen").font(.caption).foregroundStyle(Theme.muted)
-                            Spacer()
-                            Stepper("", value: $targetMinutes, in: 10...600, step: 1).labelsHidden()
-                                .onAppear { if targetMinutes == 0 { targetMinutes = (target / 60).rounded() } }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(plan.settings.raceName.isEmpty ? plan.settings.distance.label : plan.settings.raceName).font(.title2.weight(.semibold))
+                        Text("\(Fmt.day(plan.raceDay)), noch \(max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: plan.raceDay).day ?? 0)) Tage").font(.subheadline).foregroundStyle(Theme.muted)
+                    }
+                    .padding(.horizontal, 4)
+                    Card {
+                        VStack(alignment: .leading, spacing: 14) {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text("Zielzeit").font(.footnote).foregroundStyle(Theme.muted)
+                                    BigValue(value: Fmt.clock(target))
+                                }
+                                Spacer()
+                                Stepper("", value: $targetMinutes, in: 10...600, step: 1).labelsHidden()
+                                    .onAppear { if targetMinutes == 0 { targetMinutes = (target / 60).rounded() } }
+                            }
+                            HStack {
+                                StatInline(title: "Tempo", value: Fmt.pace(rp.goalPace) + " /km")
+                                StatInline(title: "Prognose", value: Fmt.clock(predicted))
+                                StatInline(title: "Puls anfangs", value: "≤ \(rp.hrCap)")
+                            }
                         }
                     }
-                    .padding(16)
-                    .background(CardBackground(radius: 22, tint: Theme.accent))
-
                     if target < predicted * 0.97 {
-                        Hint(icon: "exclamationmark.triangle.fill", title: "Ziel ambitioniert", text: "Dein Form-Wert sagt \(Fmt.clock(predicted)). Mehr als 3 % schneller zu starten endet meist mit Einbruch. Lieber die Prognose laufen und in der zweiten Hälfte zulegen.", color: Theme.warn)
+                        Verdict(text: "Dein Ziel liegt mehr als 3 % über deiner Form. Lieber nach Prognose starten und in der zweiten Hälfte zulegen.", color: Theme.warn).padding(.horizontal, 4)
                     }
 
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Zwischenzeiten").font(.headline)
-                            Text("Leicht negativ: ruhig raus, hinten zulegen.").font(.caption).foregroundStyle(Theme.muted)
+                            Text("Zwischenzeiten").font(.subheadline.weight(.semibold))
                             ForEach(rp.checkpoints, id: \.label) { c in
                                 HStack {
                                     Text(c.label).font(.subheadline)
                                     Spacer()
-                                    Text(Fmt.clock(c.time)).font(.subheadline.weight(.heavy)).monospacedDigit()
+                                    Text(Fmt.clock(c.time)).font(.subheadline.weight(.semibold)).monospacedDigit()
                                 }
                             }
                             Divider().overlay(Theme.line)
-                            HStack { Text("Ziel").font(.subheadline.weight(.bold)); Spacer(); Text(Fmt.clock(target)).font(.subheadline.weight(.heavy)).monospacedDigit().foregroundStyle(Theme.accent) }
+                            HStack { Text("Ziel").font(.subheadline.weight(.semibold)); Spacer(); Text(Fmt.clock(target)).font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.accent) }
                         }
                     }
 
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Kilometer für Kilometer").font(.headline)
+                            Text("Tempo pro Kilometer").font(.subheadline.weight(.semibold))
                             Chart(rp.splits, id: \.km) { s in
-                                BarMark(x: .value("km", s.km), y: .value("Pace", s.pace))
-                                    .foregroundStyle(s.pace > rp.goalPace * 1.005 ? Theme.sleep : s.pace < rp.goalPace * 0.995 ? Theme.accent : Theme.soft)
+                                LineMark(x: .value("km", s.km), y: .value("Tempo", -s.pace))
+                                    .interpolationMethod(.stepCenter).foregroundStyle(Theme.accent).lineStyle(StrokeStyle(lineWidth: 2.5))
                             }
-                            .chartYScale(domain: (rp.goalPace * 0.9)...(rp.goalPace * 1.08))
-                            .chartYAxis { AxisMarks(position: .leading) { v in AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.pace(d)) } } } }
+                            .chartYScale(domain: (-rp.goalPace * 1.05)...(-rp.goalPace * 0.95))
+                            .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { v in AxisGridLine(); AxisValueLabel { if let d = v.as(Double.self) { Text(Fmt.pace(-d)) } } } }
                             .frame(height: 120)
-                            HStack(spacing: 12) {
-                                legend("Anlaufen", Theme.sleep); legend("Zielpace", Theme.soft); legend("Zulegen", Theme.accent)
-                            }
+                            Text("Ruhig anlaufen, dann Zieltempo, am Ende zulegen. Oben ist schneller.").font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
 
                     if WatchExport.isSupported {
                         let run = PlannedRun(date: plan.raceDay, type: .race, title: "Wettkampf", purpose: "", structure: raceStructure(rp))
-                        Button { showPreview = true } label: {
-                            Label("Pacingplan an Apple Watch senden", systemImage: "applewatch").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
-                                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.bg)
-                        }
-                        .buttonStyle(.press)
-                        .workoutPreview(WatchExport.workoutPlan(for: run, paces: plan.paces), isPresented: $showPreview)
-                        Text("Die Uhr warnt in jedem Abschnitt, wenn du zu schnell bist. Das ist am Anfang das Wichtigste.").font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 4)
+                        Button { showPreview = true } label: { Label("Pacing an Apple Watch senden", systemImage: "applewatch") }
+                            .buttonStyle(.main)
+                            .workoutPreview(WatchExport.workoutPlan(for: run, paces: plan.paces), isPresented: $showPreview)
                     }
 
                     Card {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Ablauf").font(.headline)
+                            Text("Ablauf").font(.subheadline.weight(.semibold))
                             ForEach(rp.timeline, id: \.when) { t in
                                 HStack(alignment: .top, spacing: 10) {
-                                    Text(t.when).font(.caption.weight(.heavy)).foregroundStyle(Theme.accent).frame(width: 90, alignment: .leading)
-                                    Text(t.what).font(.footnote).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                                    Text(t.when).font(.footnote).foregroundStyle(Theme.muted).frame(width: 96, alignment: .leading)
+                                    Text(t.what).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                         }
                     }
                     Card {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Verpflegung und Puls").font(.headline)
+                            Text("Verpflegung und Puls").font(.subheadline.weight(.semibold))
                             ForEach(rp.fueling, id: \.self) { f in
                                 HStack(alignment: .top, spacing: 8) {
-                                    Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(Theme.accent)
-                                    Text(f).font(.footnote).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                                    Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(Theme.good)
+                                    Text(f).font(.subheadline).fixedSize(horizontal: false, vertical: true)
                                 }
                             }
                             Text("Einlaufen: \(rp.warmup).").font(.footnote).foregroundStyle(Theme.soft)
@@ -383,10 +330,6 @@ struct RaceDayView: View {
             .navigationTitle("Wettkampftag")
             .navigationBarTitleDisplayMode(.inline)
         }
-    }
-
-    private func legend(_ t: String, _ c: Color) -> some View {
-        HStack(spacing: 4) { Circle().fill(c).frame(width: 7, height: 7); Text(t).font(.caption2).foregroundStyle(Theme.soft) }
     }
 
     /// Drei Abschnitte in Wettkampfzone, die Watch warnt nur bei Tempo-Abweichung

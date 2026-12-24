@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 import WorkoutKit
 
 // MARK: Laufplan-Vorlagen
@@ -14,48 +15,18 @@ struct PlanPresetList: View {
     }
 
     private var empty: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Card {
-                VStack(alignment: .leading, spacing: 10) {
-                    Image(systemName: "flag.checkered").font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.accent)
-                        .symbolEffect(.bounce, options: .nonRepeating)
-                    Text("Dein persönlicher Laufplan").font(.title3.weight(.heavy))
-                    Text("Wähl eine Vorlage oder stell dir dein Ziel selbst zusammen. Der Plan passt sich danach jeden Tag an Erholung, Leistung, Verletzungen und verpasste Einheiten an. Intervalle landen direkt auf der Watch.")
-                        .font(.footnote).foregroundStyle(Theme.soft)
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Wähl eine Vorlage. Der Plan passt sich danach jeden Tag an Erholung, Leistung und verpasste Einheiten an.")
+                .font(.subheadline).foregroundStyle(Theme.muted).padding(.horizontal, 4)
+            RowGroup {
+                ForEach(RunPreset.all) { p in
+                    Button { presetChoice = p } label: { ListRow(icon: p.icon, title: p.title, subtitle: p.subtitle) }
                 }
-            }
-            SectionHeader("Vorlagen")
-            ForEach(RunPreset.all) { p in
-                Button { presetChoice = p } label: {
-                    HStack(spacing: 14) {
-                        Image(systemName: p.icon).font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                            .frame(width: 48, height: 48)
-                            .background(LinearGradient(colors: [Theme.accent, Theme.good], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                        in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                        VStack(alignment: .leading, spacing: 3) {
-                            HStack(spacing: 6) {
-                                Text(p.title).font(.headline)
-                                if p.beginner { Badge(text: "EINSTEIGER", color: Theme.good) }
-                            }
-                            Text(p.subtitle).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-                        }
-                        Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-                    }
-                    .padding(14)
-                    .background(CardBackground(radius: 20))
-                }
-                .buttonStyle(.press)
-            }
-            Button { showSetup = true } label: {
-                Text("Eigenes Ziel festlegen").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                    .background(CardBackground(radius: 14))
             }
             .buttonStyle(.press)
-            .padding(.top, 4)
+            Button("Eigenes Ziel festlegen") { showSetup = true }.buttonStyle(.soft)
         }
     }
-
 }
 
 // MARK: Planübersicht
@@ -79,177 +50,167 @@ struct PlanOverview: View {
     }
 
     @ViewBuilder private func content(_ plan: TrainingPlan) -> some View {
-        let paces = plan.paces
         let predicted = VDOT.raceTime(meters: plan.settings.distance.meters, vdot: plan.vdot)
         let today = Calendar.current.startOfDay(for: .now)
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 14) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("ZIEL").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
-                        Text(plan.settings.raceName.isEmpty ? plan.settings.distance.label : plan.settings.raceName).font(.title2.weight(.heavy))
-                        Text("\(Fmt.day(plan.raceDay)) · noch \(plan.weeksLeft) Wochen").font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text("Prognose").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                        Text(Fmt.clock(predicted)).font(.title3.weight(.heavy)).foregroundStyle(Theme.accent)
-                        if let t = plan.settings.targetSeconds {
-                            Text("Ziel " + Fmt.clock(t)).font(.caption.weight(.semibold)).foregroundStyle(predicted <= t ? Theme.good : Theme.warn)
-                        }
-                    }
-                }
-                PhaseBar(plan: plan)
-                let ws = PlanGenerator.weekStart(today)
-                let weekRuns = plan.runs.filter { $0.date >= ws && $0.date < Calendar.current.addDays(7, to: ws) }
-                let planned = weekRuns.reduce(0.0) { $0 + paces.totalMeters($1.structure) / 1000 }
-                let done = weekRuns.filter { $0.status == .done }.reduce(0.0) { $0 + ($1.actualMeters ?? 0) / 1000 }
-                HStack(spacing: 8) {
-                    mini("Diese Woche", "\(Fmt.num(done)) / \(Fmt.num(planned)) km")
-                    mini("Form-Wert", Fmt.num(plan.vdot, 1))
-                    mini("Phase", plan.phase(on: today)?.name ?? "–")
-                }
-            }
-            .padding(18)
-            .background(CardBackground(radius: 26))
-
-            if let last = plan.log.first, Calendar.current.dateComponents([.day], from: last.date, to: .now).day ?? 9 < 3 {
-                Hint(icon: "arrow.triangle.2.circlepath", title: "Plan live angepasst", text: last.text, color: Theme.sleep)
-            }
+        VStack(alignment: .leading, spacing: 16) {
+            goal(plan, predicted)
             if let p = store.data.planPausedUntil, p >= today {
-                Button { showPause = true } label: {
-                    Hint(icon: "pause.circle.fill", title: "Plan pausiert bis \(Fmt.shortDay(p))", text: "Alle Läufe bis dahin sind Ruhetage. Tippen zum Beenden.", color: Theme.warn)
+                RowGroup {
+                    Button { showPause = true } label: {
+                        ListRow(icon: "pause.fill", color: Theme.warn, title: "Pausiert bis \(Fmt.shortDay(p))", subtitle: "Antippen zum Beenden")
+                    }
                 }
                 .buttonStyle(.press)
             }
-            if plan.weeksLeft <= 3 {
-                NavigationLink { RaceDayView() } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "flag.checkered").font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                            .frame(width: 44, height: 44).background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Wettkampftag planen").font(.subheadline.weight(.bold))
-                            Text("Zwischenzeiten, Pacing für die Watch, Ablauf, Verpflegung").font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        Spacer()
-                        Chevron()
-                    }
-                    .padding(14)
-                    .background(CardBackground(radius: 20, tint: Theme.accent))
-                }
-                .buttonStyle(.press)
+            if let last = plan.log.first, Calendar.current.dateComponents([.day], from: last.date, to: .now).day ?? 9 < 3 {
+                Verdict(text: "Angepasst: \(last.text)", color: Theme.accent).padding(.horizontal, 4)
             }
-            RecordsCard()
-
-            if WatchExport.isSupported {
-                Button {
-                    sending = true
-                    Task {
-                        let n = await WatchExport.scheduleWeek(plan)
-                        sendResult = n > 0 ? "\(n) Einheiten für die nächsten 7 Tage liegen jetzt in der Trainings-App deiner Watch." : "Konnte nichts auf die Watch legen. Erlaube den Zugriff in den Einstellungen."
-                        sending = false
-                    }
-                } label: {
-                    Label(sending ? "Wird übertragen …" : "Nächste 7 Tage auf die Watch", systemImage: "applewatch")
-                        .font(.subheadline.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 13)
-                        .background(CardBackground(radius: 16))
-                }
-                .disabled(sending)
-                if let r = sendResult { Text(r).font(.caption).foregroundStyle(Theme.soft).padding(.horizontal, 4) }
-            }
-
             SectionHeader("Diese Woche")
             WeekList(plan: plan, weekStart: PlanGenerator.weekStart(today))
-
-            SectionHeader("Nächste Wochen")
-            UpcomingWeeks(plan: plan)
-
-            SectionHeader("Deine Paces")
-            Card {
-                VStack(spacing: 8) {
-                    ForEach([PaceZone.easy, .long, .marathon, .half, .tenK, .threshold, .interval, .race], id: \.self) { z in
-                        HStack {
-                            Circle().fill(z.isQuality ? z.color : Theme.muted).frame(width: 8, height: 8)
-                            Text(z.label).font(.subheadline)
-                            Spacer()
-                            Text(paces.label(z)).font(.subheadline.weight(.bold)).monospacedDigit()
-                        }
-                    }
-                    Text("Aus deinem Form-Wert berechnet. Läufst du schneller oder langsamer als geplant, passt die App die Paces automatisch an.")
-                        .font(.caption).foregroundStyle(Theme.muted).padding(.top, 4)
-                }
+            RowGroup {
+                NavigationLink { UpcomingWeeksView() } label: { ListRow(icon: "calendar", title: "Nächste Wochen", value: "\(plan.weeksLeft)") }
+                NavigationLink { PacesView() } label: { ListRow(icon: "speedometer", title: "Deine Tempi", value: plan.paces.label(.easy)) }
+                NavigationLink { RecordsView() } label: { ListRow(icon: "trophy.fill", color: Theme.food, title: "Bestzeiten") }
+                NavigationLink { RaceDayView() } label: { ListRow(icon: "flag.checkered", color: Theme.good, title: "Wettkampftag") }
+                NavigationLink { ShoesView() } label: { ListRow(icon: "shoe.fill", color: Color(uiColor: .systemGray), title: "Schuhe", value: shoeNote, valueColor: Theme.warn) }
             }
-
-            if !plan.log.isEmpty {
-                SectionHeader("Anpassungen")
-                Card {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(plan.log.prefix(6)) { e in
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(Fmt.shortDay(e.date)).font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
-                                Text(e.text).font(.footnote)
-                            }
-                        }
-                    }
-                }
-            }
-
-            SectionHeader("Mehr")
-            VStack(spacing: 0) {
-                NavigationLink { ShoesView() } label: { moreRow("Schuhe", "shoe.fill", shoeNote) }.buttonStyle(.press)
-                Divider().overlay(Theme.line)
-                NavigationLink { RecordsView() } label: { moreRow("Bestzeiten", "trophy.fill", nil) }.buttonStyle(.press)
-                Divider().overlay(Theme.line)
-                NavigationLink { RaceDayView() } label: { moreRow("Wettkampftag", "flag.checkered", nil) }.buttonStyle(.press)
-                Divider().overlay(Theme.line)
-                Button { showPause = true } label: { moreRow("Plan pausieren", "pause.circle", "Urlaub, Prüfungen") }.buttonStyle(.press)
-            }
-            .padding(.horizontal, 16)
-            .background(CardBackground(radius: 20))
-            .sheet(isPresented: $showPause) { PlanPauseSheet() }
-
-            HStack(spacing: 8) {
-                Button { showSetup = true } label: {
-                    Text("Plan ändern").font(.subheadline.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .background(CardBackground(radius: 14))
-                }
-                Button(role: .destructive) { confirmDelete = true } label: {
-                    Text("Plan löschen").font(.subheadline.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .background(CardBackground(radius: 14))
-                }
-            }
-            .padding(.top, 8)
+            .buttonStyle(.press)
         }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if WatchExport.isSupported {
+                        Button { send(plan) } label: { Label("Nächste 7 Tage auf die Watch", systemImage: "applewatch") }.disabled(sending)
+                    }
+                    Button { showSetup = true } label: { Label("Plan ändern", systemImage: "slider.horizontal.3") }
+                    Button { showPause = true } label: { Label("Plan pausieren", systemImage: "pause") }
+                    Button(role: .destructive) { confirmDelete = true } label: { Label("Plan löschen", systemImage: "trash") }
+                } label: { Image(systemName: "ellipsis.circle") }
+                    .accessibilityLabel("Plan verwalten")
+            }
+        }
+        .sheet(isPresented: $showPause) { PlanPauseSheet() }
+        .alert("Apple Watch", isPresented: Binding(get: { sendResult != nil }, set: { if !$0 { sendResult = nil } })) {
+            Button("OK") { sendResult = nil }
+        } message: { Text(sendResult ?? "") }
         .confirmationDialog("Plan wirklich löschen?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Löschen", role: .destructive) { store.update { $0.plan = nil } }
         }
     }
 
+    private func goal(_ plan: TrainingPlan, _ predicted: Double) -> some View {
+        Card {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(plan.settings.raceName.isEmpty ? plan.settings.distance.label : plan.settings.raceName).font(.headline)
+                    Text("\(Fmt.day(plan.raceDay)), noch \(plan.weeksLeft) Wochen").font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Prognose").font(.footnote).foregroundStyle(Theme.muted)
+                        BigValue(value: Fmt.clock(predicted), size: 30)
+                    }
+                    Spacer()
+                    if let t = plan.settings.targetSeconds {
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text("Ziel").font(.footnote).foregroundStyle(Theme.muted)
+                            BigValue(value: Fmt.clock(t), size: 30, color: predicted <= t ? Theme.good : Theme.text)
+                        }
+                    }
+                }
+                PhaseBar(plan: plan)
+            }
+        }
+    }
+
+    private func send(_ plan: TrainingPlan) {
+        sending = true
+        Task { @MainActor in
+            let n = await WatchExport.scheduleWeek(plan)
+            sendResult = n > 0 ? "\(n) Einheiten liegen jetzt in der Trainings-App deiner Watch." : "Das hat nicht geklappt. Erlaube den Zugriff in den iPhone-Einstellungen unter Form."
+            sending = false
+        }
+    }
+
     private var shoeNote: String? {
-        let worn = store.data.shoes.filter { !$0.retired && store.shoeKm($0, workouts: model.workouts) >= $0.limitKm * 0.85 }
-        return worn.isEmpty ? (store.data.shoes.isEmpty ? "Kilometer zählen" : nil) : "\(worn.first!.name) fast durch"
+        store.data.shoes.first { !$0.retired && store.shoeKm($0, workouts: model.workouts) >= $0.limitKm * 0.85 }.map { "\($0.name) fast durch" }
     }
+}
 
-    private func moreRow(_ t: String, _ icon: String, _ sub: String?) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).frame(width: 26)
-            Text(t).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-            Spacer()
-            if let sub { Text(sub).font(.caption).foregroundStyle(sub.contains("durch") ? Theme.warn : Theme.muted) }
-            Chevron()
+struct UpcomingWeeksView: View {
+    @Environment(DataStore.self) private var store
+
+    var body: some View {
+        ScrollView {
+            if let plan = store.data.plan {
+                VStack(alignment: .leading, spacing: 12) {
+                    WeekVolume(plan: plan)
+                    UpcomingWeeks(plan: plan)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
         }
-        .padding(.vertical, 12)
-        .contentShape(Rectangle())
+        .screenBackground()
+        .navigationTitle("Nächste Wochen")
+        .navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    private func mini(_ t: String, _ v: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(t).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(v).font(.subheadline.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
+/// Kilometer pro Woche über den ganzen Plan
+struct WeekVolume: View {
+    let plan: TrainingPlan
+
+    var body: some View {
+        let cal = Calendar.current
+        let paces = plan.paces
+        let this = PlanGenerator.weekStart(.now)
+        let groups = Dictionary(grouping: plan.runs) { PlanGenerator.weekStart($0.date) }
+        let weeks: [Point] = groups.map { Point(date: $0.key, value: $0.value.reduce(0.0) { $0 + paces.totalMeters($1.structure) / 1000 }) }.sorted { $0.date < $1.date }
+        Card {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Kilometer pro Woche").font(.subheadline.weight(.semibold))
+                Chart(weeks) { w in
+                    BarMark(x: .value("Woche", w.date, unit: .weekOfYear), y: .value("km", w.value), width: .ratio(0.65))
+                        .foregroundStyle(cal.isDate(w.date, inSameDayAs: this) ? Theme.accent : Theme.accent.opacity(0.35))
+                        .cornerRadius(3)
+                }
+                .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) }
+                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.de)) } }
+                .frame(height: 140)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Theme.card2, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
+struct PacesView: View {
+    @Environment(DataStore.self) private var store
+
+    var body: some View {
+        List {
+            if let plan = store.data.plan {
+                Section {
+                    ForEach([PaceZone.easy, .long, .marathon, .half, .tenK, .threshold, .interval, .race], id: \.self) { z in
+                        LabeledContent(z.label, value: plan.paces.label(z)).monospacedDigit()
+                    }
+                } footer: {
+                    Text("Berechnet aus deinem Form-Wert (VDOT \(Fmt.num(plan.vdot, 1))). Läufst du schneller oder langsamer als geplant, passt die App die Tempi an.")
+                }
+                if !plan.log.isEmpty {
+                    Section("Anpassungen") {
+                        ForEach(plan.log.prefix(12)) { e in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(e.text)
+                                Text(Fmt.shortDay(e.date)).font(.footnote).foregroundStyle(Theme.muted)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Deine Tempi")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -274,11 +235,11 @@ struct PhaseBar: View {
                     }
                 }
             }
-            .frame(height: 8)
+            .frame(height: 6)
             HStack(spacing: 3) {
                 ForEach(plan.phases) { ph in
                     let isNow = now >= ph.start && now < Calendar.current.addDays(1, to: ph.end)
-                    Text(ph.name).font(.caption2.weight(isNow ? .heavy : .semibold)).foregroundStyle(isNow ? Theme.text : Theme.muted)
+                    Text(ph.name).font(.caption.weight(isNow ? .semibold : .regular)).foregroundStyle(isNow ? Theme.text : Theme.muted)
                         .frame(maxWidth: .infinity, alignment: .leading).lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
@@ -293,86 +254,49 @@ struct WeekList: View {
 
     var body: some View {
         let cal = Calendar.current
-        let paces = plan.paces
-        VStack(spacing: 0) {
+        RowGroup {
             ForEach(0..<7, id: \.self) { i in
                 let day = cal.addDays(i, to: weekStart)
-                let wd = cal.component(.weekday, from: day)
-                let run = plan.run(on: day)
-                let strength = plan.settings.strengthDays.contains(wd)
-                let isToday = cal.isDateInToday(day)
-                let past = day < cal.startOfDay(for: .now)
-                Group {
-                    if let run {
-                        NavigationLink { RunDetailView(runId: run.id) } label: {
-                            DayRow(day: day, isToday: isToday, past: past, title: run.title,
-                                   subtitle: subtitle(run, paces), color: run.type.color, status: run.status,
-                                   adjusted: run.adjusted != nil, strength: strength)
-                        }
-                        .buttonStyle(.press)
-                    } else {
-                        DayRow(day: day, isToday: isToday, past: past, title: strength ? "Krafttraining" : "Ruhetag",
-                               subtitle: strength ? "Routine im Kraft-Tab" : "Erholung gehört zum Training",
-                               color: strength ? Theme.warn : Theme.muted, status: nil, adjusted: false, strength: false)
+                let strength = plan.settings.strengthDays.contains(cal.component(.weekday, from: day))
+                if let run = plan.run(on: day) {
+                    NavigationLink { RunDetailView(runId: run.id) } label: {
+                        DayRow(day: day, title: run.title, subtitle: (run.status == .missed ? "Ausgelassen" : plan.brief(run)) + (strength ? ", danach Kraft" : ""),
+                               status: run.status, active: run.type != .rest)
                     }
+                } else {
+                    DayRow(day: day, title: strength ? "Krafttraining" : "Ruhetag", subtitle: nil, status: nil, active: strength)
                 }
-                if i < 6 { Divider().overlay(Theme.line) }
             }
         }
-        .padding(.horizontal, 14)
-        .background(CardBackground(radius: 22))
-    }
-
-    private func subtitle(_ r: PlannedRun, _ p: Paces) -> String {
-        if r.status == .done, let m = r.actualMeters, let s = r.actualSeconds, m > 0 {
-            return "Erledigt: \(Fmt.km(m)) in \(Fmt.clock(s)) · \(Fmt.pace(s / (m / 1000)))/km"
-        }
-        if r.status == .missed { return "Verpasst" }
-        let km = p.totalMeters(r.structure) / 1000
-        var t = km > 0 ? Fmt.num(km, 1) + " km · ca. " + Fmt.clock(p.totalSeconds(r.structure)) : r.purpose
-        if r.type == .cross || r.type == .rest { t = r.purpose }
-        return t
+        .buttonStyle(.press)
     }
 }
 
 struct DayRow: View {
     let day: Date
-    let isToday: Bool
-    let past: Bool
     let title: String
-    let subtitle: String
-    let color: Color
+    let subtitle: String?
     let status: RunStatus?
-    let adjusted: Bool
-    let strength: Bool
+    let active: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(spacing: 0) {
-                Text(day.formatted(Date.FormatStyle().weekday(.abbreviated).locale(Fmt.de)).uppercased())
-                    .font(.caption2.weight(.heavy)).foregroundStyle(isToday ? Theme.accent : Theme.muted)
-                Text("\(Calendar.current.component(.day, from: day))").font(.headline.weight(.heavy))
-                    .foregroundStyle(isToday ? Theme.accent : Theme.text)
-            }
-            .frame(width: 36)
-            RoundedRectangle(cornerRadius: 2).fill(color).frame(width: 4, height: 34)
+        let today = Calendar.current.isDateInToday(day)
+        let past = day < Calendar.current.startOfDay(for: .now)
+        HStack(spacing: 14) {
+            Text(day.formatted(Date.FormatStyle().weekday(.abbreviated).locale(Fmt.de)).replacingOccurrences(of: ".", with: ""))
+                .font(.body.weight(today ? .semibold : .regular)).foregroundStyle(today ? Theme.accent : Theme.muted).frame(width: 30, alignment: .leading)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(title).font(.subheadline.weight(.bold)).lineLimit(1)
-                    if adjusted { Badge(text: "ANGEPASST", color: Theme.sleep) }
-                }
-                Text(subtitle + (strength ? " · + Kraft" : "")).font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(title).font(.body).foregroundStyle(active ? Theme.text : Theme.muted).multilineTextAlignment(.leading)
+                if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
             }
             Spacer(minLength: 4)
-            if status == .done {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good)
-            } else if status == .missed {
-                Image(systemName: "xmark.circle").foregroundStyle(Theme.muted)
-            } else if isToday {
-                Badge(text: "HEUTE", color: Theme.accent)
-            }
+            if status == .done { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.good) }
+            if status != nil { Chevron() }
         }
+        .padding(.horizontal, 16)
         .padding(.vertical, 10)
+        .frame(minHeight: 48)
+        .rowLine(inset: 60)
         .opacity(past && status != .done ? 0.55 : 1)
         .contentShape(Rectangle())
     }
@@ -396,7 +320,7 @@ struct UpcomingWeeks: View {
                             NavigationLink { RunDetailView(runId: r.id) } label: {
                                 HStack {
                                     Text(r.date.formatted(Date.FormatStyle().weekday(.abbreviated).locale(Fmt.de)))
-                                        .font(.caption.weight(.bold)).foregroundStyle(Theme.muted).frame(width: 30, alignment: .leading)
+                                        .font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).frame(width: 30, alignment: .leading)
                                     Circle().fill(r.type.color).frame(width: 7, height: 7)
                                     Text(r.title).font(.footnote)
                                     Spacer()
@@ -412,7 +336,7 @@ struct UpcomingWeeks: View {
                         Text("Woche ab \(Fmt.shortDay(ws))").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                         Spacer()
                         Text(plan.phase(on: ws)?.name ?? "").font(.caption).foregroundStyle(Theme.muted)
-                        Text("\(Fmt.num(km)) km").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.text)
+                        Text("\(Fmt.num(km)) km").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                     }
                 }
                 .padding(14)
@@ -445,93 +369,89 @@ struct RunDetailView: View {
         let km = p.totalMeters(run.structure) / 1000
         let structure = strides ? run.structure.withStrides() : run.structure
         let nextQuality = plan.runs.first { $0.date > run.date && $0.date <= Calendar.current.addDays(2, to: run.date) && $0.type.isQuality }
+        let canSend = run.status == .planned && !run.structure.isEmpty && run.type != .rest && WatchExport.isSupported
         return ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(Fmt.day(run.date) + (plan.phase(on: run.date).map { " · " + $0.name } ?? "")).font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
-                    Text(run.purpose).font(.subheadline).foregroundStyle(Theme.soft)
+                    Text(Fmt.day(run.date)).font(.subheadline).foregroundStyle(Theme.muted)
+                    Text(run.purpose).font(.body).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 4)
                 if let a = run.adjusted {
-                    Hint(icon: "arrow.triangle.2.circlepath", title: "Angepasst", text: a + (run.original.map { ". Ursprünglich: \($0.title)" } ?? ""), color: Theme.sleep)
+                    Verdict(text: a + (run.original.map { ". Geplant war: \($0.title)" } ?? ""), color: Theme.accent).padding(.horizontal, 4)
                 }
+                if run.status == .done { doneCard(run, p) }
                 if !run.structure.isEmpty {
-                    HStack(spacing: 8) {
-                        StatTile(title: "Distanz", value: Fmt.num(km, 1), unit: "km")
-                        StatTile(title: "Dauer", value: Fmt.clock(p.totalSeconds(run.structure)))
-                        StatTile(title: "Ø Pace", value: km > 0 ? Fmt.pace(p.totalSeconds(run.structure) / km) : "–")
-                    }
-                    StructureBar(structure: structure, paces: p)
-                    Card { StepList(structure: structure, paces: p) }
-                }
-                if run.status == .planned && run.type == .easy {
                     Card {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Toggle(isOn: $strides.animation(.snappy)) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Mit Steigerungen").font(.subheadline.weight(.bold))
-                                    Text(nextQuality != nil ? "Morgen ist \(nextQuality!.title): 5 × 20 s flott am Ende machen die Beine wach." : "5 × 20 s flott, 60 s traben. Schult Laufökonomie, kostet keine Erholung.")
-                                        .font(.caption).foregroundStyle(Theme.muted)
-                                }
+                        VStack(alignment: .leading, spacing: 16) {
+                            HStack {
+                                StatInline(title: "Distanz", value: Fmt.num(km, 1) + " km")
+                                StatInline(title: "Dauer", value: Fmt.clock(p.totalSeconds(run.structure)))
+                                StatInline(title: "Schnitt", value: km > 0 ? Fmt.pace(p.totalSeconds(run.structure) / km) + " /km" : "–")
                             }
-                            .tint(Theme.accent)
+                            StructureBar(structure: structure, paces: p)
+                            StepList(structure: structure, paces: p)
                         }
                     }
                 }
-                if run.status == .planned && run.type != .rest && run.type != .cross {
-                    Card {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Toggle(isOn: $treadmill) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text("Auf dem Laufband").font(.subheadline.weight(.bold))
-                                    Text("Zeigt km/h statt Pace. Steigung auf 1 % stellen, das ersetzt den Luftwiderstand.").font(.caption).foregroundStyle(Theme.muted)
-                                }
-                            }
-                            .tint(Theme.accent)
-                            if treadmill {
-                                ForEach(Array(Set(structure.blocks.map(\.work.zone) + [structure.warmup?.zone, structure.cooldown?.zone].compactMap { $0 })).sorted { $0.rawValue < $1.rawValue }, id: \.self) { z in
-                                    HStack {
-                                        Text(z.label).font(.footnote)
-                                        Spacer()
-                                        Text(Fmt.num(Treadmill.kmh(p.sec(z)), 1) + " km/h").font(.footnote.weight(.bold)).monospacedDigit()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                if run.status == .done {
-                    doneCard(run, p)
-                }
-                if run.status == .planned && !run.structure.isEmpty && run.type != .rest && WatchExport.isSupported {
-                    Button { showPreview = true } label: {
-                        Label("An Apple Watch senden", systemImage: "applewatch")
-                            .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
-                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.bg)
-                    }
-                    Text("Die Einheit landet in der Trainings-App der Watch. Die Uhr sagt jeden Abschnitt an und warnt, wenn du zu schnell oder zu langsam bist.")
-                        .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 4)
-                }
-                if run.status != .done && run.type != .race {
-                    Button {
-                        store.update { d in
-                            guard let i = d.plan?.runs.firstIndex(where: { $0.id == runId }) else { return }
-                            d.plan?.runs[i].status = run.status == .missed ? .planned : .missed
-                        }
-                    } label: {
-                        Text(run.status == .missed ? "Doch wieder einplanen" : "Diese Einheit auslassen").font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity).padding(.vertical, 12)
-                            .background(CardBackground(radius: 14))
-                    }
-                }
+                if run.status == .planned && run.type != .rest && run.type != .cross { options(run, structure, p, nextQuality) }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 30)
+            .padding(.vertical, 8)
         }
         .screenBackground()
+        .safeAreaInset(edge: .bottom) {
+            if canSend {
+                Button { showPreview = true } label: { Label("An Apple Watch senden", systemImage: "applewatch") }
+                    .buttonStyle(.main).padding(.horizontal, 20).padding(.vertical, 10)
+            }
+        }
         .navigationTitle(run.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if run.status != .done && run.type != .race {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            store.update { d in
+                                guard let i = d.plan?.runs.firstIndex(where: { $0.id == runId }) else { return }
+                                d.plan?.runs[i].status = run.status == .missed ? .planned : .missed
+                            }
+                        } label: {
+                            Label(run.status == .missed ? "Wieder einplanen" : "Auslassen", systemImage: run.status == .missed ? "arrow.uturn.backward" : "xmark")
+                        }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+            }
+        }
         .workoutPreview(WatchExport.workoutPlan(for: strides ? stridesRun(run) : run, paces: p), isPresented: $showPreview)
+    }
+
+    private func options(_ run: PlannedRun, _ structure: RunStructure, _ p: Paces, _ nextQuality: PlannedRun?) -> some View {
+        let zones = Array(Set(structure.blocks.map(\.work.zone) + [structure.warmup?.zone, structure.cooldown?.zone].compactMap { $0 })).sorted { $0.rawValue < $1.rawValue }
+        return RowGroup {
+            if run.type == .easy {
+                toggle("Mit Steigerungen", nextQuality != nil ? "5 × 20 s flott, macht die Beine für morgen wach" : "5 × 20 s flott am Ende", $strides.animation(.snappy))
+            }
+            toggle("Auf dem Laufband", "Zeigt km/h, Steigung auf 1 % stellen", $treadmill.animation(.snappy))
+            if treadmill {
+                ForEach(zones, id: \.self) { z in
+                    ListRow(title: z.label, value: Fmt.num(Treadmill.kmh(p.sec(z)), 1) + " km/h", valueColor: Theme.text, chevron: false)
+                }
+            }
+        }
+    }
+
+    private func toggle(_ title: String, _ sub: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(sub).font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .rowLine()
     }
 
     private func stridesRun(_ r: PlannedRun) -> PlannedRun {
@@ -594,15 +514,13 @@ struct StructureBar: View {
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(pieces) { pc in
                     RoundedRectangle(cornerRadius: 4)
-                        .fill(pc.zone.isQuality ? pc.zone.color : Theme.track)
+                        .fill(pc.zone.color)
                         .frame(width: max(2, geo.size.width * pc.seconds / total - 2), height: pc.zone.isQuality ? height : height * 0.36)
                 }
             }
             .frame(maxHeight: .infinity, alignment: .bottom)
         }
         .frame(height: height)
-        .padding(compact ? 0 : 16)
-        .background(compact ? Color.clear : Theme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 }
 
@@ -633,14 +551,14 @@ struct StepList: View {
 
     private func row(_ title: String, _ s: Segment, repeats: Int?, isRecovery: Bool = false) -> some View {
         HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 3).fill(s.zone.isQuality ? s.zone.color : Theme.track).frame(width: 10, height: 10)
+            RoundedRectangle(cornerRadius: 3).fill(s.zone.color).frame(width: 10, height: 10)
             VStack(alignment: .leading, spacing: 1) {
-                Text(title.capitalizedFirst).font(.subheadline.weight(isRecovery ? .regular : .bold))
+                Text(title.capitalizedFirst).font(.subheadline.weight(isRecovery ? .regular : .semibold))
                 Text(paces.label(s.zone) + (s.meters != nil && s.zone.isQuality ? " · " + Fmt.clock(paces.seconds(s)) + " pro Wdh." : ""))
                     .font(.caption).foregroundStyle(Theme.muted)
             }
             Spacer()
-            if let r = repeats { Text("\(r)×").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent) }
+            if let r = repeats { Text("\(r)×").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent) }
         }
         .padding(.vertical, 9)
     }
@@ -675,10 +593,10 @@ struct PlanSetupView: View {
                             HStack(spacing: 8) {
                                 ForEach(RunPreset.all) { p in
                                     Button { withAnimation(.snappy) { apply(p) } } label: {
-                                        Label(p.title, systemImage: p.icon).font(.footnote.weight(.bold))
+                                        Label(p.title, systemImage: p.icon).font(.footnote.weight(.semibold))
                                             .padding(.horizontal, 12).padding(.vertical, 9)
                                             .background(isActive(p) ? Theme.accent : Theme.card2, in: Capsule())
-                                            .foregroundStyle(isActive(p) ? Theme.bg : Theme.text)
+                                            .foregroundStyle(isActive(p) ? Theme.onAccent : Theme.text)
                                     }
                                     .buttonStyle(.press)
                                 }
@@ -797,9 +715,9 @@ struct PlanSetupView: View {
                     if on { selection.wrappedValue.removeAll { $0 == wd } } else { selection.wrappedValue.append(wd) }
                     if !s.runDays.contains(s.longRunDay), let last = PlanGenerator.mondayFirst.last(where: { s.runDays.contains($0) }) { s.longRunDay = last }
                 } label: {
-                    Text(name).font(.footnote.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 9)
+                    Text(name).font(.footnote.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 9)
                         .background(on ? Theme.accent : Theme.card2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .foregroundStyle(on ? Theme.bg : Theme.text)
+                        .foregroundStyle(on ? Theme.onAccent : Theme.text)
                 }
                 .buttonStyle(.press)
             }

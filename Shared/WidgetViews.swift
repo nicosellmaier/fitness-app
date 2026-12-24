@@ -30,7 +30,7 @@ struct WidgetRing: View {
 
     var body: some View {
         ZStack {
-            Circle().stroke(Theme.track, lineWidth: width)
+            Circle().stroke(color.opacity(0.18), lineWidth: width)
             Circle().trim(from: 0, to: max(0.001, min(1, progress)))
                 .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round))
                 .rotationEffect(.degrees(-90))
@@ -41,7 +41,7 @@ struct WidgetRing: View {
 struct EmptyHint: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Image(systemName: "waveform.path.ecg").font(.title3.weight(.bold)).foregroundStyle(Theme.accent)
+            Image(systemName: "waveform.path.ecg").font(.title3.weight(.semibold)).foregroundStyle(Theme.accent)
             Text("Öffne Form").font(.headline).foregroundStyle(Theme.text)
             Text("Dann erscheinen hier deine Werte.").font(.caption).foregroundStyle(Theme.muted)
         }
@@ -68,7 +68,7 @@ struct RecoveryWidgetView: View {
             Gauge(value: Double(score ?? 0), in: 0...100) {
                 Image(systemName: "heart.fill")
             } currentValueLabel: {
-                Text(score.map { "\($0)" } ?? "–").font(.system(.title3, design: .rounded).weight(.bold))
+                Text(score.map { "\($0)" } ?? "–").font(.system(.title3, design: .rounded).weight(.semibold))
             }
             .gaugeStyle(.accessoryCircular)
             .widgetAccentable()
@@ -89,15 +89,15 @@ struct RecoveryWidgetView: View {
             } else {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack {
-                        Text("ERHOLUNG").font(.caption2.weight(.heavy)).foregroundStyle(Theme.muted)
+                        Text("Erholung").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
                         Spacer()
-                        if s.demo { Text("DEMO").font(.system(size: 8, weight: .heavy)).foregroundStyle(Theme.sleep) }
+                        if s.demo { Text("Demo").font(.caption2).foregroundStyle(Theme.muted) }
                     }
                     ZStack {
                         WidgetRing(progress: Double(score ?? 0) / 100, color: widgetRecoveryColor(score), width: 9)
                         VStack(spacing: -2) {
-                            Text(score.map { "\($0)" } ?? "–").font(.system(size: 30, weight: .heavy, design: .rounded)).foregroundStyle(Theme.text)
-                            Text("%").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
+                            Text(score.map { "\($0)" } ?? "–").font(.system(size: 30, weight: .semibold, design: .rounded)).foregroundStyle(Theme.text)
+                            Text("%").font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
                         }
                     }
                     .frame(width: 78, height: 78)
@@ -107,7 +107,7 @@ struct RecoveryWidgetView: View {
                         Spacer()
                         Text("HRV \(s.hrv.map { "\($0)" } ?? "–")").foregroundStyle(Theme.soft)
                     }
-                    .font(.caption2.weight(.bold))
+                    .font(.caption2.weight(.semibold))
                 }
             }
         }
@@ -130,29 +130,29 @@ struct TodayWidgetView: View {
                 VStack(spacing: 4) {
                     ZStack {
                         WidgetRing(progress: Double(score ?? 0) / 100, color: widgetRecoveryColor(score), width: 9)
-                        Text(score.map { "\($0)" } ?? "–").font(.system(size: 28, weight: .heavy, design: .rounded)).foregroundStyle(Theme.text)
+                        Text(score.map { "\($0)" } ?? "–").font(.system(size: 28, weight: .semibold, design: .rounded)).foregroundStyle(Theme.text)
                     }
                     .frame(width: 80, height: 80)
-                    Text(fresh ? (s.recoveryLabel ?? "Erholung") : "Noch kein Wert").font(.caption2.weight(.bold)).foregroundStyle(widgetRecoveryColor(score))
+                    Text(fresh ? (s.recoveryLabel ?? "Erholung") : "Noch kein Wert").font(.caption2.weight(.semibold)).foregroundStyle(widgetRecoveryColor(score))
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(width: 96)
                 VStack(alignment: .leading, spacing: 7) {
                     if let t = s.today, Calendar.current.isDateInToday(t.date) {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("HEUTE").font(.caption2.weight(.heavy)).foregroundStyle(Theme.muted)
-                            Text((t.done ? "✓ " : "") + t.title).font(.subheadline.weight(.heavy)).foregroundStyle(t.quality ? Theme.accent : Theme.text).lineLimit(2)
+                            Text("Heute").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text((t.done ? "✓ " : "") + t.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(2)
                             if !t.detail.isEmpty { Text(t.detail).font(.caption).foregroundStyle(Theme.soft).lineLimit(1) }
                         }
                     } else {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text("HEUTE").font(.caption2.weight(.heavy)).foregroundStyle(Theme.muted)
-                            Text("Kein Lauf geplant").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.text)
+                            Text("Heute").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text("Kein Lauf geplant").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                         }
                     }
                     HStack(spacing: 12) {
                         if let k = s.kcalLeft, fresh {
-                            mini(icon: "fork.knife", text: k >= 0 ? "\(k) kcal übrig" : "\(-k) kcal drüber", color: Theme.accent)
+                            mini(icon: "fork.knife", text: k >= 0 ? "\(k) kcal übrig" : "\(-k) kcal drüber", color: Theme.food)
                         }
                         if let b = s.bedtime {
                             mini(icon: "bed.double.fill", text: b.formatted(date: .omitted, time: .shortened)
@@ -167,8 +167,8 @@ struct TodayWidgetView: View {
 
     func mini(icon: String, text: String, color: Color) -> some View {
         HStack(spacing: 4) {
-            Image(systemName: icon).font(.caption2.weight(.bold)).foregroundStyle(color)
-            Text(text).font(.caption.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.8)
+            Image(systemName: icon).font(.caption2.weight(.semibold)).foregroundStyle(color)
+            Text(text).font(.caption.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 }
@@ -184,7 +184,7 @@ struct WeekWidgetView: View {
             EmptyHint()
         } else if s.week.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: "flag.checkered").font(.title2.weight(.bold)).foregroundStyle(Theme.accent)
+                Image(systemName: "flag.checkered").font(.title2.weight(.semibold)).foregroundStyle(Theme.accent)
                 Text("Noch kein Trainingsplan").font(.headline).foregroundStyle(Theme.text)
                 Text("Erstelle in Form einen Plan, dann siehst du hier deine Woche.").font(.caption).foregroundStyle(Theme.muted)
             }
@@ -193,11 +193,11 @@ struct WeekWidgetView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("DIESE WOCHE").font(.caption2.weight(.heavy)).foregroundStyle(Theme.muted)
-                        Text(s.phase ?? "Trainingsplan").font(.headline.weight(.heavy)).foregroundStyle(Theme.text)
+                        Text("Diese Woche").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                        Text(s.phase ?? "Trainingsplan").font(.headline.weight(.semibold)).foregroundStyle(Theme.text)
                     }
                     Spacer()
-                    Text("\(Fmt.num(s.weekKmDone)) / \(Fmt.num(s.weekKmPlanned)) km").font(.subheadline.weight(.heavy)).foregroundStyle(Theme.accent)
+                    Text("\(Fmt.num(s.weekKmDone)) / \(Fmt.num(s.weekKmPlanned)) km").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
                 }
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -221,20 +221,20 @@ struct WeekWidgetView: View {
         let past = item.date < Calendar.current.startOfDay(for: .now)
         let strength = item.title == "Krafttraining"
         return HStack(spacing: 10) {
-            Text(item.date.formatted(Date.FormatStyle().weekday(.abbreviated).locale(Fmt.de)).uppercased())
-                .font(.caption2.weight(.heavy)).foregroundStyle(today ? Theme.accent : Theme.muted).frame(width: 26, alignment: .leading)
+            Text(item.date.formatted(Date.FormatStyle().weekday(.abbreviated).locale(Fmt.de)))
+                .font(.caption2.weight(.semibold)).foregroundStyle(today ? Theme.accent : Theme.muted).frame(width: 26, alignment: .leading)
             RoundedRectangle(cornerRadius: 2)
-                .fill(item.rest ? Theme.muted : strength ? Theme.warn : item.quality ? Theme.accent : Theme.soft)
+                .fill(item.rest ? Theme.track : strength ? Theme.lift : item.quality ? Theme.accent : Theme.accent.opacity(0.4))
                 .frame(width: 3, height: 22)
             VStack(alignment: .leading, spacing: 0) {
-                Text(item.title).font(.caption.weight(.bold)).foregroundStyle(Theme.text).lineLimit(1)
+                Text(item.title).font(.caption.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 if !item.detail.isEmpty { Text(item.detail).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1) }
             }
             Spacer(minLength: 4)
             if item.done {
                 Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(Theme.good)
             } else if today {
-                Text("HEUTE").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.accent)
+                Text("Heute").font(.caption2.weight(.semibold)).foregroundStyle(Theme.accent)
             }
         }
         .padding(.vertical, 4)
@@ -260,9 +260,9 @@ struct LockScreenRest: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("SATZPAUSE · \(session.uppercased())").font(.caption2.weight(.heavy)).foregroundStyle(Theme.muted).lineLimit(1)
+                    Text("Satzpause, \(session)").font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
                     Text(timerInterval: restCountdown(state), countsDown: true)
-                        .font(.system(size: 40, weight: .heavy, design: .rounded)).monospacedDigit().foregroundStyle(Theme.text)
+                        .font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit().foregroundStyle(Theme.text)
                 }
                 Spacer()
                 RestButtons(compact: false)
@@ -282,17 +282,17 @@ struct RestButtons: View {
     var body: some View {
         HStack(spacing: 8) {
             Button(intent: AddRestTimeIntent()) {
-                Text("+30 s").font(.caption.weight(.heavy)).padding(.horizontal, compact ? 8 : 12).padding(.vertical, compact ? 5 : 8)
+                Text("+30 s").font(.caption.weight(.semibold)).padding(.horizontal, compact ? 8 : 12).padding(.vertical, compact ? 5 : 8)
             }
             .buttonStyle(.plain)
             .background(Theme.card2, in: Capsule())
             .foregroundStyle(Theme.text)
             Button(intent: SkipRestIntent()) {
-                Image(systemName: "forward.fill").font(.caption.weight(.heavy)).padding(.horizontal, compact ? 8 : 12).padding(.vertical, compact ? 5 : 8)
+                Image(systemName: "forward.fill").font(.caption.weight(.semibold)).padding(.horizontal, compact ? 8 : 12).padding(.vertical, compact ? 5 : 8)
             }
             .buttonStyle(.plain)
             .background(Theme.accent, in: Capsule())
-            .foregroundStyle(Theme.bg)
+            .foregroundStyle(Theme.onAccent)
         }
     }
 }

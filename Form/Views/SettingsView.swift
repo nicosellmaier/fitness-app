@@ -1,208 +1,246 @@
 import SwiftUI
-import WebKit
 
-struct SettingsView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(DataStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @State private var profile = Profile()
-    @State private var maxHR: Double = 192
-    @State private var sleepBase: Double = 8
-    @State private var demo = false
-    @State var rem = ReminderPrefs()
-    @AppStorage("financeURL") private var financeURL = FinanceView.defaultURL
-
-    var body: some View {
-        NavigationStack {
-            SwiftUI.Form {
-                Section {
-                    TextField("Vorname", text: $profile.name)
-                    Picker("Geschlecht", selection: $profile.sex) {
-                        ForEach(Sex.allCases) { Text($0.label).tag($0) }
-                    }
-                    Stepper("Geburtsjahr: \(String(profile.birthYear))", value: $profile.birthYear, in: 1940...2015)
-                    Stepper("Größe: \(Int(profile.heightCm)) cm", value: $profile.heightCm, in: 140...215)
-                    Stepper("Gewicht: \(Fmt.num(profile.weightKg, 1)) kg", value: $profile.weightKg, in: 40...160, step: 0.5)
-                } header: {
-                    Text("Profil")
-                } footer: {
-                    if let w = model.weightKg {
-                        Text("Apple Health meldet \(Fmt.num(w, 1)) kg. Dieser Wert wird für die Ernährung bevorzugt.")
-                    } else {
-                        Text("Für Grundumsatz und Kalorienziel. Wiegst du dich mit einer Waage, die in Apple Health schreibt, nimmt die App automatisch den aktuellen Wert.")
-                    }
-                }
-                Section {
-                    Picker("Ziel", selection: $profile.goal) {
-                        ForEach(NutritionGoal.allCases) { Text($0.label).tag($0) }
-                    }
-                    Stepper("Eiweiß: \(Fmt.num(profile.proteinPerKg, 1)) g pro kg", value: $profile.proteinPerKg, in: 1.0...2.6, step: 0.1)
-                } header: {
-                    Text("Ernährung")
-                } footer: {
-                    Text("Abnehmen zieht 400 kcal ab, Muskelaufbau legt 250 kcal drauf. Für Ausdauer plus Kraft sind 1,6 bis 2,0 g Eiweiß pro kg sinnvoll.")
-                }
-                Section("Krafttraining") {
-                    Stepper("Satzpause: \(Fmt.clock(Double(profile.restSeconds)))", value: $profile.restSeconds, in: 30...300, step: 15)
-                    Toggle("Einheiten in Apple Health sichern", isOn: $profile.saveStrengthToHealth)
-                }
-                Section {
-                    Toggle("Erinnerung vor der Schlafenszeit", isOn: $profile.bedtimeReminder)
-                } header: {
-                    Text("Schlaf")
-                } footer: {
-                    Text("30 Minuten vor der Zeit, zu der du für deinen heutigen Schlafbedarf im Bett sein solltest.")
-                }
-                Section {
-                    Stepper("Maximalpuls: \(Int(maxHR)) bpm", value: $maxHR, in: 150...220)
-                    Stepper("Schlaf-Grundbedarf: \(Fmt.num(sleepBase, 1)) h", value: $sleepBase, in: 6...10, step: 0.25)
-                } header: {
-                    Text("Herz & Schlaf")
-                } footer: {
-                    Text("Der Maximalpuls bestimmt die Herzfrequenz-Zonen und die Belastung. Am genauesten ist der höchste Wert aus einem harten Wettkampf oder Test.")
-                }
-                Section {
-                    NavigationLink("Weckzeiten, Kalender, Erinnerungen") { SleepPrefsView() }
-                } header: {
-                    Text("Schlafplan")
-                }
-                Section {
-                    Toggle("Morgenbriefing", isOn: $rem.briefing)
-                    if rem.briefing {
-                        DatePicker("Uhrzeit", selection: briefingTime, displayedComponents: .hourAndMinute)
-                    }
-                    Toggle("Journal ausfüllen", isOn: $rem.journal)
-                    if rem.journal {
-                        Stepper("Um \(rem.journalHour):00 Uhr", value: $rem.journalHour, in: 6...22)
-                    }
-                    Toggle("Essen eintragen (13:30, 20:00)", isOn: $rem.meals)
-                    Toggle("Trinken (10, 14, 17:30 Uhr)", isOn: $rem.water)
-                    if rem.water {
-                        Stepper("Ziel: \(Int(rem.waterGoalMl)) ml", value: $rem.waterGoalMl, in: 1000...5000, step: 250)
-                    }
-                    Toggle("Wochenbericht montags 8 Uhr", isOn: $rem.weeklyReport)
-                } header: {
-                    Text("Erinnerungen")
-                } footer: {
-                    Text("Alles lokal auf dem iPhone geplant. Die Erinnerung vor der Schlafenszeit stellst du oben unter Schlaf ein.")
-                }
-                Section {
-                    NavigationLink("KI-Coach verbinden") { CoachSetupView() }
-                    NavigationLink("Coach-Gedächtnis") { CoachMemoryView() }
-                } header: {
-                    Text("Coach")
-                } footer: {
-                    Text(CoachConfig.isConfigured ? "Verbunden mit deinem Worker." : "Noch nicht verbunden. Anleitung im Repo unter docs/KI-COACH.md.")
-                }
-                Section {
-                    NavigationLink("Widgets und Dynamic Island") { WidgetGallery(page: 0) }
-                    NavigationLink("Satzpause-Vorschau") { WidgetGallery(page: 1) }
-                } header: {
-                    Text("Vorschau")
-                } footer: {
-                    Text("So sehen die Widgets mit deinen aktuellen Daten aus. Hinzufügen: Home-Bildschirm lange drücken, dann + und Form.")
-                }
-                Section("Daten") {
-                    Button("Zugriff auf Apple Health erneut anfragen") { Task { await model.requestAccess() } }
-                    Toggle("Beispieldaten anzeigen", isOn: $demo)
-                    if let e = model.errorText { Text(e).foregroundStyle(Theme.bad).font(.footnote) }
-                }
-                Section {
-                    Toggle("Finanzen-Tab anzeigen", isOn: $profile.showFinance)
-                    if profile.showFinance {
-                    TextField("Adresse", text: $financeURL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    }
-                } header: {
-                    Text("Finanzen")
-                } footer: {
-                    Text("Adresse deiner Finanz-App bei Cloudflare.")
-                }
-                Section {
-                    LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–")
-                }
-            }
-            .navigationTitle("Einstellungen")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Fertig") {
-                        let wantsReminder = profile.bedtimeReminder && !store.data.profile.bedtimeReminder
-                        let p = profile
-                        let r = rem
-                        let remOn = r.briefing || r.journal || r.meals || r.water || r.weeklyReport
-                        store.update { $0.profile = p; $0.reminders = r }
-                        if remOn { Task { await Notifications.requestPermission() } }
-                        if wantsReminder { Task { await Notifications.requestPermission() } }
-                        let need = model.needTonight
-                        Notifications.updateBedtime(enabled: p.bedtimeReminder, bedtime: model.sleepPlan?.bedtime, need: need.total)
-                        WidgetBridge.update(model: model, store: store)
-                        model.maxHR = maxHR
-                        model.sleepBaseHours = sleepBase
-                        let demoChanged = demo != model.forceDemo
-                        model.forceDemo = demo
-                        dismiss()
-                        if demoChanged { Task { await model.load() } }
-                    }
-                }
-            }
-            .onAppear {
-                profile = store.data.profile
-                maxHR = model.maxHR
-                sleepBase = model.sleepBaseHours
-                demo = model.forceDemo
-                rem = store.data.reminders
-            }
+/// Erscheinungsbild der App. Hell ist der Standard.
+enum AppLook: String, CaseIterable, Identifiable {
+    case light, system, dark
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .light: return "Hell"
+        case .system: return "Automatisch"
+        case .dark: return "Dunkel"
+        }
+    }
+    var scheme: ColorScheme? {
+        switch self {
+        case .light: return .light
+        case .system: return nil
+        case .dark: return .dark
         }
     }
 }
 
-extension SettingsView {
-    var briefingTime: Binding<Date> {
+/// Profil-Blatt: alles, was man selten braucht. Öffnet sich über das Personen-Symbol auf Heute.
+struct ProfileView: View {
+    @Environment(AppModel.self) private var model
+    @Environment(DataStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("look") private var look = AppLook.light
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    NavigationLink { PersonSettings() } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "person.crop.circle.fill").font(.system(size: 46)).foregroundStyle(Theme.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.data.profile.name.isEmpty ? "Dein Profil" : store.data.profile.name).font(.title3.weight(.semibold))
+                                Text("Körperdaten, Ziel, Eiweiß").font(.subheadline).foregroundStyle(Theme.muted)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                Section("Auswertung") {
+                    row("Wochenbericht", "chart.bar.fill", Theme.accent) { WeeklyReportView() }
+                    row("Erkenntnisse", "lightbulb.fill", Theme.food) { FindingsView() }
+                }
+                Section("Einstellungen") {
+                    Picker(selection: $look) {
+                        ForEach(AppLook.allCases) { Text($0.label).tag($0) }
+                    } label: { label("Erscheinungsbild", "circle.lefthalf.filled", Color(uiColor: .systemGray)) }
+                    row("Training und Puls", "figure.run", Theme.accent) { TrainingSettings() }
+                    row("Schlaf und Wecker", "bed.double.fill", Theme.sleep) { SleepPrefsView() }
+                    row("Mitteilungen", "bell.badge.fill", Theme.heart) { ReminderSettings() }
+                    row("Coach", "sparkles", Theme.body) { CoachSettings() }
+                }
+                Section("Daten") {
+                    row("Apple Health", "heart.fill", Theme.load) { HealthSettings() }
+                    row("iCloud-Backup", "icloud.fill", Theme.water) { BackupView() }
+                    row("Daten exportieren", "square.and.arrow.up", Color(uiColor: .systemGray)) { ExportView() }
+                    row("Widgets", "square.grid.2x2.fill", Color(uiColor: .systemGray)) { WidgetGallery(page: 0) }
+                }
+                Section {
+                    Link(destination: URL(string: "https://github.com/nicosellmaier/fitness-app/blob/main/docs/WISSENSCHAFT.md")!) {
+                        label("So rechnet die App", "book.fill", Theme.good)
+                    }
+                } footer: {
+                    Text("Form \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                        .frame(maxWidth: .infinity).padding(.top, 8)
+                }
+            }
+            .listStyle(.insetGrouped)
+            .navigationTitle("Profil")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+        }
+        .preferredColorScheme(look.scheme)
+    }
+
+    private func label(_ title: String, _ icon: String, _ color: Color) -> some View {
+        HStack(spacing: 12) {
+            IconTile(icon: icon, color: color)
+            Text(title).foregroundStyle(Theme.text)
+        }
+    }
+
+    private func row<D: View>(_ title: String, _ icon: String, _ color: Color, @ViewBuilder _ destination: @escaping () -> D) -> some View {
+        NavigationLink { destination() } label: { label(title, icon, color) }
+    }
+}
+
+// MARK: Unterseiten
+
+struct PersonSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(DataStore.self) private var store
+
+    var body: some View {
+        let p = store.data.profile
+        SwiftUI.Form {
+            Section("Person") {
+                TextField("Vorname", text: store.binding(\.profile.name))
+                Picker("Geschlecht", selection: store.binding(\.profile.sex)) { ForEach(Sex.allCases) { Text($0.label).tag($0) } }
+                Stepper("Geburtsjahr: \(String(p.birthYear))", value: store.binding(\.profile.birthYear), in: 1940...2015)
+                Stepper("Größe: \(Int(p.heightCm)) cm", value: store.binding(\.profile.heightCm), in: 140...215)
+                Stepper("Gewicht: \(Fmt.num(p.weightKg, 1)) kg", value: store.binding(\.profile.weightKg), in: 40...160, step: 0.5)
+                if let w = model.weightKg {
+                    LabeledContent("Apple Health", value: "\(Fmt.num(w, 1)) kg")
+                }
+            }
+            Section {
+                Picker("Ziel", selection: store.binding(\.profile.goal)) { ForEach(NutritionGoal.allCases) { Text($0.label).tag($0) } }
+                Stepper("Eiweiß: \(Fmt.num(p.proteinPerKg, 1)) g pro kg", value: store.binding(\.profile.proteinPerKg), in: 1.0...2.6, step: 0.1)
+            } header: {
+                Text("Ernährung")
+            } footer: {
+                Text("Abnehmen zieht 400 kcal ab, Muskelaufbau legt 250 kcal drauf. Sinnvoll sind 1,6 bis 2,0 g Eiweiß pro kg.")
+            }
+        }
+        .navigationTitle("Profil")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct TrainingSettings: View {
+    @Environment(AppModel.self) private var model
+    @Environment(DataStore.self) private var store
+
+    var body: some View {
+        @Bindable var m = model
+        SwiftUI.Form {
+            Section {
+                Stepper("Satzpause: \(Fmt.clock(Double(store.data.profile.restSeconds)))", value: store.binding(\.profile.restSeconds), in: 30...300, step: 15)
+                Toggle("In Apple Health sichern", isOn: store.binding(\.profile.saveStrengthToHealth))
+            } header: {
+                Text("Kraft")
+            } footer: {
+                Text("Schwere Grundübungen bekommen mehr Pause, kleine Übungen weniger.")
+            }
+            Section {
+                Stepper("Maximalpuls: \(Int(model.maxHR)) bpm", value: $m.maxHR, in: 150...220)
+            } header: {
+                Text("Puls")
+            } footer: {
+                Text("Bestimmt Zonen und Belastung. Am genauesten ist der höchste Wert aus einem harten Wettkampf.")
+            }
+        }
+        .navigationTitle("Training und Puls")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct ReminderSettings: View {
+    @Environment(DataStore.self) private var store
+
+    var body: some View {
+        let r = store.data.reminders
+        SwiftUI.Form {
+            Section {
+                toggle("Morgenbriefing", \.reminders.briefing)
+                if r.briefing { DatePicker("Uhrzeit", selection: briefingTime, displayedComponents: .hourAndMinute) }
+                toggle("Journal ausfüllen", \.reminders.journal)
+                if r.journal { Stepper("Um \(r.journalHour):00 Uhr", value: store.binding(\.reminders.journalHour), in: 6...22) }
+                toggle("Wochenbericht montags", \.reminders.weeklyReport)
+            }
+            Section("Ernährung") {
+                toggle("Essen eintragen", \.reminders.meals)
+                toggle("Trinken", \.reminders.water)
+                Stepper("Trinkziel: \(Fmt.num(r.waterGoalMl / 1000, 2)) l", value: store.binding(\.reminders.waterGoalMl), in: 1000...5000, step: 250)
+            }
+            Section {
+                toggle("Vor der Schlafenszeit", \.profile.bedtimeReminder)
+            } footer: {
+                Text("Alle Mitteilungen plant das iPhone selbst. Es geht nichts an einen Server.")
+            }
+        }
+        .navigationTitle("Mitteilungen")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// Beim Einschalten einmal die Systemerlaubnis holen
+    private func toggle(_ title: String, _ path: WritableKeyPath<AppData, Bool>) -> some View {
+        let b = store.binding(path)
+        return Toggle(title, isOn: Binding(get: { b.wrappedValue }, set: { on in
+            b.wrappedValue = on
+            if on { Task { await Notifications.requestPermission() } }
+        }))
+    }
+
+    private var briefingTime: Binding<Date> {
         Binding(get: {
-            Calendar.current.date(from: DateComponents(hour: rem.briefingHour, minute: rem.briefingMinute)) ?? .now
+            Calendar.current.date(from: DateComponents(hour: store.data.reminders.briefingHour, minute: store.data.reminders.briefingMinute)) ?? .now
         }, set: { d in
-            rem.briefingHour = Calendar.current.component(.hour, from: d)
-            rem.briefingMinute = Calendar.current.component(.minute, from: d)
+            let c = Calendar.current.dateComponents([.hour, .minute], from: d)
+            store.update { $0.reminders.briefingHour = c.hour ?? 7; $0.reminders.briefingMinute = c.minute ?? 30 }
         })
     }
 }
 
-struct FinanceView: View {
-    static let defaultURL = "https://finanzen.nicosellmaier14.workers.dev"
-    @AppStorage("financeURL") private var financeURL = FinanceView.defaultURL
+struct CoachSettings: View {
+    @State private var showSetup = false
+    @State private var showMemory = false
 
     var body: some View {
-        Group {
-            if let url = URL(string: financeURL), url.scheme == "https" {
-                WebView(url: url)
-            } else {
-                Text("Keine gültige Adresse in den Einstellungen.").foregroundStyle(Theme.soft)
+        SwiftUI.Form {
+            Section {
+                Button("Verbindung") { showSetup = true }
+                Button("Gedächtnis") { showMemory = true }
+            } footer: {
+                Text(CoachConfig.isConfigured ? "Verbunden mit deinem Worker." : "Noch nicht verbunden. Die Anleitung liegt im Repo unter docs/KI-COACH.md.")
             }
         }
-        .background(Theme.bg.ignoresSafeArea())
+        .navigationTitle("Coach")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented: $showSetup) { CoachSetupView() }
+        .sheet(isPresented: $showMemory) { CoachMemoryView() }
     }
 }
 
-struct WebView: UIViewRepresentable {
-    let url: URL
+struct HealthSettings: View {
+    @Environment(AppModel.self) private var model
+    @State private var demo = false
 
-    func makeUIView(context: Context) -> WKWebView {
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .default()
-        let view = WKWebView(frame: .zero, configuration: config)
-        let bg = UIColor(red: 0.043, green: 0.047, blue: 0.039, alpha: 1)
-        view.isOpaque = false
-        view.backgroundColor = bg
-        view.scrollView.backgroundColor = bg
-        view.allowsBackForwardNavigationGestures = true
-        view.load(URLRequest(url: url))
-        return view
-    }
-
-    func updateUIView(_ view: WKWebView, context: Context) {
-        if view.url == nil { view.load(URLRequest(url: url)) }
+    var body: some View {
+        SwiftUI.Form {
+            Section {
+                Button("Zugriff erneut anfragen") { Task { await model.requestAccess() } }
+                if let e = model.errorText { Text(e).foregroundStyle(Theme.bad).font(.footnote) }
+            } footer: {
+                Text("Fehlt ein Wert, prüfe in den iPhone-Einstellungen unter Health, Datenzugriff, Form.")
+            }
+            Section {
+                Toggle("Beispieldaten anzeigen", isOn: $demo)
+                    .onChange(of: demo) { _, v in
+                        guard v != model.forceDemo else { return }
+                        model.forceDemo = v
+                        Task { await model.load() }
+                    }
+            }
+        }
+        .navigationTitle("Apple Health")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { demo = model.forceDemo }
     }
 }

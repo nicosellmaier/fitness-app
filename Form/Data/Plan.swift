@@ -62,9 +62,10 @@ enum PaceZone: String, Codable, CaseIterable {
 
     var color: Color {
         switch self {
-        case .recovery, .easy, .long, .walk: return Theme.track
-        case .marathon, .half, .race: return Theme.sleep
-        case .tenK, .fiveK, .threshold: return Theme.warn
+        // Eine Farbe, je härter desto satter
+        case .recovery, .easy, .long, .walk: return Theme.accent.opacity(0.25)
+        case .marathon, .half, .race: return Theme.accent.opacity(0.5)
+        case .tenK, .fiveK, .threshold: return Theme.accent.opacity(0.75)
         case .interval, .repetition: return Theme.accent
         }
     }
@@ -94,12 +95,8 @@ enum RunType: String, Codable {
 
     var color: Color {
         switch self {
-        case .intervals, .fartlek: return Theme.accent
-        case .threshold: return Theme.warn
-        case .racePace, .race: return Theme.sleep
-        case .long: return Theme.good
-        case .cross, .rest: return Theme.muted
-        default: return Theme.soft
+        case .cross, .rest: return Color(uiColor: .systemGray)
+        default: return Theme.accent
         }
     }
 

@@ -32,7 +32,7 @@ struct RecoveryWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "FormRecovery", provider: SnapProvider()) { entry in
             RecoveryWidgetView(entry: entry)
-                .containerBackground(Theme.bg, for: .widget)
+                .containerBackground(Theme.card, for: .widget)
         }
         .configurationDisplayName("Erholung")
         .description("Erholung, Schlaf und HRV auf einen Blick.")
@@ -44,7 +44,7 @@ struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "FormToday", provider: SnapProvider()) { entry in
             TodayWidgetView(entry: entry)
-                .containerBackground(Theme.bg, for: .widget)
+                .containerBackground(Theme.card, for: .widget)
         }
         .configurationDisplayName("Heute")
         .description("Erholung, Training des Tages, Kalorien und Schlafenszeit.")
@@ -56,7 +56,7 @@ struct WeekWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "FormWeek", provider: SnapProvider()) { entry in
             WeekWidgetView(entry: entry)
-                .containerBackground(Theme.bg, for: .widget)
+                .containerBackground(Theme.card, for: .widget)
         }
         .configurationDisplayName("Trainingswoche")
         .description("Alle Einheiten der Woche mit Fortschritt.")
@@ -70,21 +70,21 @@ struct RestTimerLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: RestTimerAttributes.self) { context in
             LockScreenRest(state: context.state, session: context.attributes.sessionName)
-                .activityBackgroundTint(Theme.bg)
+                .activityBackgroundTint(Theme.card)
                 .activitySystemActionForegroundColor(Theme.accent)
         } dynamicIsland: { context in
             let st = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Label("Pause", systemImage: "timer").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                        Label("Pause", systemImage: "timer").font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                         Text(st.exercise).font(.caption).foregroundStyle(Theme.soft).lineLimit(1)
                     }
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(timerInterval: restCountdown(st), countsDown: true)
-                        .font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit()
+                        .font(.system(size: 30, weight: .semibold, design: .rounded)).monospacedDigit()
                         .foregroundStyle(Theme.text).multilineTextAlignment(.trailing)
                         .frame(width: 90)
                 }
@@ -103,7 +103,7 @@ struct RestTimerLiveActivity: Widget {
                 Image(systemName: "dumbbell.fill").foregroundStyle(Theme.accent)
             } compactTrailing: {
                 Text(timerInterval: restCountdown(st), countsDown: true)
-                    .monospacedDigit().font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
+                    .monospacedDigit().font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
                     .frame(maxWidth: 46)
             } minimal: {
                 Image(systemName: "timer").foregroundStyle(Theme.accent)

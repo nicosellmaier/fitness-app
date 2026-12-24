@@ -1,131 +1,65 @@
 import SwiftUI
 import Charts
 
-struct StressCard: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        NavigationLink { StressView() } label: {
-            Card {
-                if let s = model.stressToday {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("STRESS HEUTE").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    Text(Fmt.num(s.current ?? s.average ?? 0, 1)).font(.title.weight(.heavy))
-                                    Text(StressDay.label(s.current ?? s.average ?? 0)).font(.subheadline.weight(.bold))
-                                        .foregroundStyle(StressDay.color(s.current ?? s.average ?? 0))
-                                }
-                            }
-                            Spacer()
-                            Text("\(Fmt.num(s.highMinutes)) min hoch").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-                            Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-                        }
-                        StressChart(points: s.points).frame(height: 70)
-                    }
-                } else {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Stress").font(.headline)
-                            Text("Braucht ein paar Tage Pulsdaten von der Watch.").font(.footnote).foregroundStyle(Theme.soft)
-                        }
-                        Spacer()
-                        Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-                    }
-                }
-            }
-        }
-        .buttonStyle(.press)
-    }
-}
-
-struct StressChart: View {
-    let points: [StressPoint]
-    var showAxis = false
-
-    var body: some View {
-        Chart(points) { p in
-            AreaMark(x: .value("Zeit", p.date), y: .value("Stress", p.level))
-                .foregroundStyle(LinearGradient(colors: [Theme.bad.opacity(0.55), Theme.warn.opacity(0.35), Theme.good.opacity(0.15)], startPoint: .top, endPoint: .bottom))
-                .interpolationMethod(.monotone)
-            LineMark(x: .value("Zeit", p.date), y: .value("Stress", p.level))
-                .foregroundStyle(Theme.warn).lineStyle(StrokeStyle(lineWidth: 1.5)).interpolationMethod(.monotone)
-        }
-        .chartYScale(domain: 0...3)
-        .chartYAxis(showAxis ? .automatic : .hidden)
-        .chartXAxis(showAxis ? .automatic : .hidden)
-    }
-}
-
 struct StressView: View {
     @Environment(AppModel.self) private var model
     @State private var breathing: BreathMode?
 
     var body: some View {
-        let cal = Calendar.current
-        let week: [(Date, Double)] = (0..<7).reversed().compactMap { i in
-            let d = cal.addDays(-i, to: cal.startOfDay(for: .now))
-            guard let s = Stress.compute(hr: model.hr, steps: model.stepSamples, workouts: model.workouts, nights: model.nights, day: d),
-                  let a = s.average else { return nil }
-            return (d, a)
-        }
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 16) {
                 if let s = model.stressToday {
+                    let v = s.current ?? s.average ?? 0
+                    VStack(alignment: .leading, spacing: 8) {
+                        BigValue(value: StressDay.label(v), size: 40)
+                        Verdict(text: s.highMinutes >= 5 ? "Heute \(Fmt.num(s.highMinutes)) Minuten mit hohem Puls ohne Bewegung." : "Heute kaum Phasen mit hohem Puls in Ruhe.",
+                                color: StressDay.color(v))
+                    }
+                    .padding(.horizontal, 4)
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
-                            HStack {
-                                StatInline(title: "Jetzt", value: s.current.map { Fmt.num($0, 1) } ?? "–")
-                                StatInline(title: "Schnitt heute", value: s.average.map { Fmt.num($0, 1) } ?? "–")
-                                StatInline(title: "Zeit hoch", value: Fmt.num(s.highMinutes) + " min")
+                            Text("Verlauf heute").font(.subheadline.weight(.semibold))
+                            Chart(s.points) { p in
+                                LineMark(x: .value("Zeit", p.date), y: .value("Stress", p.level))
+                                    .foregroundStyle(Theme.lift).lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round)).interpolationMethod(.monotone)
                             }
-                            StressChart(points: s.points, showAxis: true).frame(height: 170)
-                            Text("0 heißt Puls wie in deinen ruhigsten Momenten (\(Fmt.num(s.calmHR)) bpm), 3 heißt so hoch wie in deinen angespanntesten ruhigen Phasen (\(Fmt.num(s.highHR)) bpm). Workouts, Schlaf und Phasen mit Schritten werden ausgeblendet.")
-                                .font(.caption).foregroundStyle(Theme.soft)
+                            .chartYScale(domain: 0...3)
+                            .chartYAxis {
+                                AxisMarks(position: .trailing, values: [0.5, 1.5, 2.5]) { x in
+                                    AxisValueLabel { Text(["Ruhig", "Mittel", "Hoch"][min(2, Int(x.as(Double.self) ?? 0))]) }
+                                }
+                                AxisMarks(values: [1, 2]) { _ in AxisGridLine() }
+                            }
+                            .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 4)) { _ in AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).locale(Fmt.de)) } }
+                            .frame(height: 170)
                         }
                     }
                 } else {
-                    Card { Text("Noch zu wenig Pulsdaten. Die Watch misst tagsüber alle paar Minuten, nach ein paar Tagen gibt es hier deinen Verlauf.").font(.footnote).foregroundStyle(Theme.soft) }
+                    ContentUnavailableView("Noch zu wenig Pulsdaten", systemImage: "brain.head.profile", description: Text("Nach ein paar Tagen mit der Watch gibt es hier deinen Verlauf."))
                 }
-
                 SectionHeader("Runterkommen")
-                ForEach(BreathMode.allCases) { m in
-                    Button { breathing = m } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: m.icon).font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                                .frame(width: 44, height: 44).background(m.color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(m.title).font(.subheadline.weight(.bold))
-                                Text(m.subtitle).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-                            }
-                            Spacer()
-                            Image(systemName: "play.fill").foregroundStyle(Theme.accent)
-                        }
-                        .padding(12)
-                        .background(CardBackground(radius: 18))
-                    }
-                    .buttonStyle(.press)
-                }
-
-                if week.count >= 2 {
-                    SectionHeader("Letzte 7 Tage")
-                    Card {
-                        Chart(week, id: \.0) { p in
-                            BarMark(x: .value("Tag", p.0, unit: .day), y: .value("Stress", p.1))
-                                .foregroundStyle(StressDay.color(p.1)).cornerRadius(4)
-                        }
-                        .chartYScale(domain: 0...3)
-                        .frame(height: 120)
+                RowGroup {
+                    ForEach(BreathMode.allCases) { m in
+                        Button { breathing = m } label: { ListRow(icon: m.icon, color: m.color, title: m.title, subtitle: m.subtitle) }
                     }
                 }
+                .buttonStyle(.press)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 30)
+            .padding(.vertical, 8)
         }
         .screenBackground()
         .navigationTitle("Stress")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                InfoButton(title: "Stress", text: """
+                Die App vergleicht deinen Puls in Ruhe mit deinen letzten 14 Tagen. Null ist so ruhig wie in deinen entspanntesten Momenten\(model.stressToday.map { " (\(Fmt.num($0.calmHR)) bpm)" } ?? ""), drei so hoch wie in deinen angespanntesten\(model.stressToday.map { " (\(Fmt.num($0.highHR)) bpm)" } ?? "").
+
+                Workouts, Schlaf und Phasen mit Schritten zählen nicht. Kaffee, Hitze und eine volle Mahlzeit heben den Puls auch ohne Stress.
+                """)
+            }
+        }
         .fullScreenCover(item: $breathing) { m in BreathingView(mode: m) }
     }
 }
@@ -147,9 +81,9 @@ enum BreathMode: String, CaseIterable, Identifiable {
 
     var subtitle: String {
         switch self {
-        case .sigh: return "Doppelt einatmen, lang ausatmen. In einer Studie besser für die Stimmung als Meditation."
-        case .resonance: return "6 Atemzüge pro Minute. Hebt nachweislich die Herzfrequenzvariabilität."
-        case .box: return "4 Sekunden ein, halten, aus, halten. Gut zum Fokussieren."
+        case .sigh: return "Doppelt ein, lang aus. Zum Beruhigen"
+        case .resonance: return "6 Atemzüge pro Minute. Hebt die HRV"
+        case .box: return "4 Sekunden je Phase. Zum Fokussieren"
         }
     }
 
@@ -165,7 +99,7 @@ enum BreathMode: String, CaseIterable, Identifiable {
         switch self {
         case .sigh: return Theme.sleep
         case .resonance: return Theme.accent
-        case .box: return Theme.warn
+        case .box: return Theme.lift
         }
     }
 
@@ -201,18 +135,17 @@ struct BreathingView: View {
                     }
                     .foregroundStyle(Theme.text)
                 }
-                Text(mode.title).font(.title2.weight(.heavy))
+                Text(mode.title).font(.title2.weight(.semibold))
                 Spacer()
                 ZStack {
                     Circle().fill(mode.color.opacity(0.12)).frame(width: 290, height: 290)
                     Circle().fill(mode.color.opacity(0.85)).frame(width: 290, height: 290).scaleEffect(scale)
-                    Text(finished ? "Fertig" : running ? phase : "Bereit").font(.title3.weight(.heavy)).foregroundStyle(Theme.bg)
-                        .shadow(color: .black.opacity(0.2), radius: 4)
+                    Text(finished ? "Fertig" : running ? phase : "Bereit").font(.title3.weight(.semibold)).foregroundStyle(scale > 0.6 ? Theme.onAccent : Theme.text)
                 }
                 if running, let s = startedAt {
                     TimelineView(.periodic(from: .now, by: 1)) { ctx in
                         let left = max(0, Double(minutes * 60) - ctx.date.timeIntervalSince(s))
-                        Text(Fmt.clock(left)).font(.title3.weight(.bold)).monospacedDigit().foregroundStyle(Theme.soft)
+                        Text(Fmt.clock(left)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(Theme.soft)
                     }
                 }
                 Spacer()
@@ -227,10 +160,7 @@ struct BreathingView: View {
                         Text("5 min").tag(5)
                     }
                     .pickerStyle(.segmented)
-                    Button { start() } label: {
-                        Text(finished ? "Nochmal" : "Starten").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
-                            .background(mode.color, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.bg)
-                    }
+                    Button(finished ? "Nochmal" : "Starten") { start() }.buttonStyle(.main(mode.color))
                     Text("Durch die Nase einatmen, durch den Mund ausatmen. Wird dir schwindelig, normal weiteratmen.")
                         .font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
                 } else {
@@ -239,7 +169,6 @@ struct BreathingView: View {
             }
             .padding(24)
         }
-        .preferredColorScheme(.dark)
     }
 
     private func start() {

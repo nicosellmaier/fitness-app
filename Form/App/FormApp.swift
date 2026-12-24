@@ -5,6 +5,7 @@ struct FormApp: App {
     @State private var model = AppModel()
     @State private var store = DataStore()
     @State private var timer = RestTimer()
+    @AppStorage("look") private var look = AppLook.light
 
     var body: some Scene {
         WindowGroup {
@@ -12,7 +13,7 @@ struct FormApp: App {
                 .environment(model)
                 .environment(store)
                 .environment(timer)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(look.scheme)
                 .tint(Theme.accent)
         }
     }
@@ -103,15 +104,28 @@ struct RootView: View {
                 NavigationStack { VitalsView() }
             } else if shot == "export" {
                 NavigationStack { ExportView() }
+            } else if shot == "me" {
+                ProfileView()
+            } else if shot == "findings" {
+                NavigationStack { FindingsView() }
+            } else if shot.hasPrefix("finding-"), let f = model.findings.first(where: { $0.id.hasPrefix(String(shot.dropFirst(8))) }) {
+                NavigationStack { FindingDetailView(finding: f) }
+            } else if shot == "running" {
+                NavigationStack { RunningHomeView() }
+            } else if shot == "strength" {
+                NavigationStack { StrengthPageView() }
+            } else if shot == "history" {
+                NavigationStack { HistoryView() }
+            } else if shot == "summary", let s = store.data.sessions.last {
+                NavigationStack { SessionDetailView(session: s) }
             } else if shot == "widgets" || shot == "widgets2" {
                 NavigationStack { WidgetGallery(page: shot == "widgets" ? 0 : 1) }
             } else {
                 TabView(selection: $tab) {
-                    TodayView().tabItem { Label("Heute", systemImage: "house.fill") }.tag(0)
+                    TodayView().tabItem { Label("Heute", systemImage: "sun.max.fill") }.tag(0)
                     TrainingView().tabItem { Label("Training", systemImage: "figure.run") }.tag(1)
                     NutritionView().tabItem { Label("Ernährung", systemImage: "fork.knife") }.tag(2)
                     HealthView().tabItem { Label("Körper", systemImage: "heart.fill") }.tag(3)
-                    MoreView().tabItem { Label("Mehr", systemImage: "ellipsis.circle.fill") }.tag(4)
                 }
                 .sensoryFeedback(.selection, trigger: tab)
                 .environment(\.switchTab, { tab = $0 })
@@ -129,9 +143,11 @@ struct RootView: View {
         }
         .onChange(of: store.data.injuries) { _, _ in afterChange() }
         .onChange(of: store.data.illness) { _, _ in afterChange() }
-        .onChange(of: store.data.sessions.count) { _, _ in syncModel() }
-        .onChange(of: store.data.profile.birthYear) { _, _ in syncModel() }
-        .onChange(of: store.data.profile.sex) { _, _ in syncModel() }
+        .onChange(of: store.data.sessions.count) { _, _ in syncModel(); model.updateFindings(store: store) }
+        .onChange(of: store.data.profile) { _, _ in syncModel(); model.updateFindings(store: store) }
+        .onChange(of: store.data.entries.count) { _, _ in model.updateFindings(store: store) }
+        .onChange(of: store.data.weightLog) { _, _ in model.updateFindings(store: store) }
+        .onChange(of: store.data.journal) { _, _ in model.updateFindings(store: store) }
         .onChange(of: store.data.sleepPrefs) { _, _ in afterChange() }
         .onChange(of: store.data.profile.bedtimeReminder) { _, _ in afterChange() }
         .onChange(of: store.data.reminders) { _, _ in afterChange() }
@@ -142,7 +158,7 @@ struct RootView: View {
     @MainActor
     private func handlePending() {
         let ud = UserDefaults.standard
-        if ud.object(forKey: "pendingTab") != nil { tab = ud.integer(forKey: "pendingTab"); ud.removeObject(forKey: "pendingTab") }
+        if ud.object(forKey: "pendingTab") != nil { tab = min(3, ud.integer(forKey: "pendingTab")); ud.removeObject(forKey: "pendingTab") }
         if let name = ud.string(forKey: "pendingRoutine") {
             ud.removeObject(forKey: "pendingRoutine")
             if store.activeSession == nil {
@@ -196,6 +212,7 @@ struct RootView: View {
                 store.update { $0.plan = p }
             }
         }
+        model.updateFindings(store: store)
         WidgetBridge.update(model: model, store: store)
         Reminders.update(prefs: store.data.reminders, store: store)
         let plan = model.sleepPlan
@@ -214,37 +231,31 @@ struct OnboardingView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(spacing: 0) {
             Spacer()
-            ZStack {
-                Ring(progress: 0.82, color: Theme.accent, lineWidth: 16).frame(width: 110, height: 110)
-                Image(systemName: "waveform.path.ecg").font(.system(size: 38, weight: .bold)).foregroundStyle(Theme.text)
+            Text("Willkommen\nbei Form").font(.largeTitle.weight(.bold)).multilineTextAlignment(.center)
+            VStack(alignment: .leading, spacing: 26) {
+                point("bolt.heart.fill", Theme.good, "Zeigt, wie es dir geht", "Erholung, Schlaf und Belastung aus deiner Apple Watch.")
+                point("lightbulb.fill", Theme.food, "Zieht eigene Schlüsse", "Findet Muster in deinen Daten und sagt dir, was sie bedeuten.")
+                point("lock.fill", Theme.accent, "Bleibt bei dir", "Deine Daten liegen auf deinem iPhone.")
             }
-            Text("Form").font(.system(size: 40, weight: .heavy))
-            Text("Erholung, Schlaf und Training aus deiner Apple Watch, ausgewertet an einem Ort.")
-                .font(.title3).foregroundStyle(Theme.soft)
-            VStack(alignment: .leading, spacing: 10) {
-                Label("Schlafphasen, HRV, Ruhepuls", systemImage: "moon.zzz.fill")
-                Label("Workouts mit Route und Splits", systemImage: "map.fill")
-                Label("Alles bleibt auf deinem iPhone", systemImage: "lock.fill")
-            }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Theme.text)
-            .padding(.top, 6)
+            .padding(.top, 44)
             Spacer()
-            Button {
-                Task { await model.requestAccess() }
-            } label: {
-                Text("Zugriff auf Apple Health erlauben")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 16)
-                    .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                    .foregroundStyle(Theme.bg)
-            }
-            if let e = model.errorText { Text(e).font(.footnote).foregroundStyle(Theme.bad) }
+            Spacer()
+            if let e = model.errorText { Text(e).font(.footnote).foregroundStyle(Theme.bad).padding(.bottom, 10) }
+            Button("Mit Apple Health verbinden") { Task { await model.requestAccess() } }.buttonStyle(.main)
         }
-        .padding(24)
-        .background(Theme.bg.ignoresSafeArea())
+        .padding(28)
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea())
+    }
+
+    private func point(_ icon: String, _ color: Color, _ title: String, _ text: String) -> some View {
+        HStack(spacing: 16) {
+            Image(systemName: icon).font(.system(size: 28)).foregroundStyle(color).frame(width: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.headline)
+                Text(text).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 }

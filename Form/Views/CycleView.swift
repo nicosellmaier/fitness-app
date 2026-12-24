@@ -8,7 +8,7 @@ struct CycleView: View {
     @State private var saved = false
     @State private var error: String?
 
-    private let pink = Color(hex: 0xFF8AB8)
+    private let pink = Theme.load
 
     var body: some View {
         ScrollView {
@@ -16,15 +16,12 @@ struct CycleView: View {
                 if let c = model.cycle {
                     hero(c)
                     wheel(c)
-                    phaseCard(c)
-                    correctionCard
                     historyCard(c)
+                    correctionCard
                 } else {
                     empty
                 }
                 logButton
-                Text("Die App liest Periodeneinträge aus Apple Health (Health-App → Zyklus, Apple Watch oder Apps wie Flo und Clue). Alles bleibt auf deinem iPhone und wird nie an den Coach geschickt.")
-                    .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 4)
             }
             .padding(.horizontal, 16)
             .padding(.bottom, 30)
@@ -32,40 +29,29 @@ struct CycleView: View {
         .screenBackground(pink)
         .navigationTitle("Zyklus")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                InfoButton(title: "Zyklus", text: """
+                Erholung und Vitalwerte rechnen den Zykluseffekt auf Temperatur, Ruhepuls und HRV heraus. So gibt es in der Lutealphase keine Fehlalarme.
+
+                In den letzten 3 Tagen vor der Periode und an Tag 1 und 2 entschärft die App harte Läufe, wenn die Erholung nicht sehr gut ist.
+
+                Die Einträge kommen aus Apple Health oder von hier. Sie bleiben auf dem iPhone. Der Coach erfährt nur Zyklustag und Phase, wenn du ihn etwas fragst.
+                """)
+            }
+        }
         .sheet(isPresented: $logging) { logSheet }
     }
 
     // MARK: Kopf
 
     private func hero(_ c: CycleState) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("ZYKLUSTAG").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text("\(c.day)").font(.system(size: 40, weight: .heavy)).contentTransition(.numericText())
-                        Text("von ~\(c.length)").font(.subheadline).foregroundStyle(Theme.muted)
-                    }
-                    Text(c.phase.label).font(.headline).foregroundStyle(c.phase.color)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 6) {
-                    stat("Nächste Periode", c.phase == .late ? "überfällig" : "in \(c.daysToPeriod) T", Fmt.shortDay(c.nextPeriod))
-                    stat("Eisprung ca.", c.ovulation > .now ? "in \(max(0, Calendar.current.dateComponents([.day], from: .now, to: c.ovulation).day ?? 0)) T" : "vorbei", Fmt.shortDay(c.ovulation))
-                }
-            }
-            Label(c.phase.training, systemImage: "figure.run").font(.footnote.weight(.semibold)).foregroundStyle(c.phase.color)
+        VStack(alignment: .leading, spacing: 10) {
+            BigValue(value: "Tag \(c.day)", unit: "von \(c.length)", size: 40)
+            Verdict(text: c.phase.label + ". " + c.phase.training + ".", color: c.phase.color)
+            Text(c.phase.body).font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(18)
-        .background(CardBackground(radius: 24, tint: c.phase.color))
-    }
-
-    private func stat(_ t: String, _ v: String, _ sub: String) -> some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            Text(t).font(.caption2).foregroundStyle(Theme.muted)
-            Text(v).font(.subheadline.weight(.heavy))
-            Text(sub).font(.caption2).foregroundStyle(Theme.muted)
-        }
+        .padding(.horizontal, 4)
     }
 
     // MARK: Zyklusrad
@@ -93,7 +79,10 @@ struct CycleView: View {
         let pos = Double(min(c.day, c.length) - 1)
         return Card {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Dein Zyklus").font(.headline)
+                HStack {
+                    StatInline(title: "Nächste Periode", value: c.phase == .late ? "Überfällig" : "In \(c.daysToPeriod) Tagen")
+                    StatInline(title: "Eisprung", value: c.ovulation > .now ? "Etwa \(Fmt.shortDay(c.ovulation))" : "Vorbei")
+                }
                 GeometryReader { geo in
                     let w: CGFloat = geo.size.width
                     ZStack(alignment: .leading) {
@@ -121,40 +110,17 @@ struct CycleView: View {
         }
     }
 
-    // MARK: Phase
-
-    private func phaseCard(_ c: CycleState) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 10) {
-                Label(c.phase.label, systemImage: "info.circle.fill").font(.headline).foregroundStyle(c.phase.color)
-                Text(c.phase.body).font(.footnote).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
-                Divider().overlay(Theme.line)
-                Text("So nutzt die App das").font(.subheadline.weight(.bold))
-                tip("Erholung und Gesundheitsmonitor rechnen den Zykluseffekt auf Temperatur, Ruhepuls und HRV heraus. Keine Fehlalarme in der Lutealphase.")
-                tip("In den letzten 3 Tagen vor der Periode und an Tag 1 und 2 werden harte Laufeinheiten entschärft, wenn die Erholung nicht sehr gut ist.")
-                tip("Der Coach kennt deine Phase und berücksichtigt sie bei Training und Essen.")
-            }
-        }
-    }
-
-    private func tip(_ t: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "checkmark.circle.fill").font(.footnote).foregroundStyle(pink)
-            Text(t).font(.footnote).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
     // MARK: Korrektur
 
     @ViewBuilder private var correctionCard: some View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Dein Körper in der Lutealphase").font(.headline)
+                Text("Dein Körper in der Lutealphase").font(.subheadline.weight(.semibold))
                 if let k = model.cycleCorrection {
-                    HStack(spacing: 8) {
-                        StatTile(title: "Temperatur", value: "+" + Fmt.num(k.temp, 2), unit: "°C")
-                        StatTile(title: "Ruhepuls", value: "+" + Fmt.num(k.rhr, 1), unit: "bpm")
-                        StatTile(title: "HRV", value: Fmt.num(k.hrv, 1), unit: "ms")
+                    HStack {
+                        StatInline(title: "Temperatur", value: "+" + Fmt.num(k.temp, 2) + " °C")
+                        StatInline(title: "Ruhepuls", value: "+" + Fmt.num(k.rhr, 1) + " bpm")
+                        StatInline(title: "HRV", value: Fmt.num(k.hrv, 1) + " ms")
                     }
                     Text("Gemessen über \(k.samples) Tage, verglichen mit deiner Follikelphase. Um diese Werte korrigiert die App Erholung und Monitor automatisch.")
                         .font(.caption).foregroundStyle(Theme.muted)
@@ -173,17 +139,17 @@ struct CycleView: View {
         return Card {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Text("Letzte Zyklen").font(.headline)
+                    Text("Letzte Zyklen").font(.subheadline.weight(.semibold))
                     Spacer()
                     if let sd = c.regularity {
                         Text(sd <= 2 ? "sehr regelmäßig" : sd <= 4 ? "regelmäßig" : "schwankend")
-                            .font(.caption.weight(.bold)).foregroundStyle(sd <= 4 ? Theme.good : Theme.warn)
+                            .font(.caption.weight(.semibold)).foregroundStyle(sd <= 4 ? Theme.good : Theme.warn)
                     }
                 }
                 Chart(recs.filter { $0.length != nil }) { r in
                     BarMark(x: .value("Start", Fmt.shortDay(r.start)), y: .value("Tage", r.length ?? 0))
                         .foregroundStyle(pink.opacity(0.8)).cornerRadius(4)
-                        .annotation(position: .top) { Text("\(r.length ?? 0)").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.soft) }
+                        .annotation(position: .top) { Text("\(r.length ?? 0)").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.soft) }
                     RuleMark(y: .value("Schnitt", c.length)).foregroundStyle(Theme.soft.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
                 }
                 .chartYScale(domain: 15...45)
@@ -194,7 +160,7 @@ struct CycleView: View {
                         Text(Fmt.shortDay(r.start)).font(.subheadline)
                         Spacer()
                         Text("\(r.periodDays) Tage Periode").font(.caption).foregroundStyle(Theme.muted)
-                        Text(r.length.map { "\($0) Tage" } ?? "läuft").font(.subheadline.weight(.bold)).frame(minWidth: 60, alignment: .trailing)
+                        Text(r.length.map { "\($0) Tage" } ?? "läuft").font(.subheadline.weight(.semibold)).frame(minWidth: 60, alignment: .trailing)
                     }
                 }
             }
@@ -204,8 +170,8 @@ struct CycleView: View {
     private var empty: some View {
         Card {
             VStack(alignment: .leading, spacing: 8) {
-                Image(systemName: "circle.dotted.circle").font(.system(size: 30, weight: .bold)).foregroundStyle(pink)
-                Text("Noch keine Zyklusdaten").font(.title3.weight(.heavy))
+                Image(systemName: "circle.dotted.circle").font(.system(size: 30, weight: .semibold)).foregroundStyle(pink)
+                Text("Noch keine Zyklusdaten").font(.title3.weight(.semibold))
                 Text("Trag deine Periode unten ein oder in der Health-App. Nach dem ersten Eintrag zeigt die App Phase, Prognose und passt Erholung und Plan an.")
                     .font(.footnote).foregroundStyle(Theme.soft)
             }
@@ -215,11 +181,7 @@ struct CycleView: View {
     // MARK: Eintragen
 
     private var logButton: some View {
-        Button { logging = true } label: {
-            Label("Periode eintragen", systemImage: "drop.fill").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                .background(pink, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.bg)
-        }
-        .buttonStyle(.press)
+        Button("Periode eintragen") { logging = true }.buttonStyle(.main(pink))
     }
 
     private var logSheet: some View {

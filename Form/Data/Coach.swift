@@ -211,6 +211,12 @@ enum CoachContext {
             if !yes.isEmpty { L.append("Gestern laut Journal: " + yes.joined(separator: ", ") + ".") }
         }
 
+        if let v = model.verdict { L.append("\nSATZ DES TAGES IN DER APP: \(v.title) \(v.reason)") }
+        if !model.findings.isEmpty {
+            L.append("ERKENNTNISSE DER APP (Regeln und Muster aus den Daten, Muster sind Zusammenhänge, keine Ursachen):")
+            for f in model.findings.prefix(8) { L.append("- [\(f.tone.label), Sicherheit \(f.certainty.rawValue)] \(f.title). \(f.text)") }
+        }
+
         if !store.data.coachMemory.isEmpty {
             L.append("\nGEDÄCHTNIS (vom Nutzer bestätigt):")
             for m in store.data.coachMemory { L.append("- " + m) }

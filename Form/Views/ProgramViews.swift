@@ -3,16 +3,16 @@ import SwiftUI
 struct ProgramLibraryView: View {
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Fertige Programme zum Übernehmen. Gewichte und Wiederholungen schlägt die App danach Einheit für Einheit vor.")
-                    .font(.subheadline).foregroundStyle(Theme.soft).padding(.horizontal, 4)
+            RowGroup {
                 ForEach(Presets.programs) { p in
-                    NavigationLink { ProgramDetailView(program: p) } label: { ProgramCard(program: p) }
-                        .buttonStyle(.press)
+                    NavigationLink { ProgramDetailView(program: p) } label: {
+                        ListRow(icon: p.icon, color: Theme.lift, title: p.name, subtitle: "\(p.level), \(p.days), \(p.minutes) min")
+                    }
                 }
             }
+            .buttonStyle(.press)
             .padding(.horizontal, 16)
-            .padding(.bottom, 30)
+            .padding(.vertical, 8)
         }
         .screenBackground()
         .navigationTitle("Programme")
@@ -20,94 +20,49 @@ struct ProgramLibraryView: View {
     }
 }
 
-struct ProgramCard: View {
-    let program: ProgramPreset
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Image(systemName: program.icon).font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                    .frame(width: 48, height: 48)
-                    .background(LinearGradient(colors: [Theme.warn, Theme.bad.opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                                in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(program.name).font(.headline)
-                    Text(program.level).font(.caption.weight(.semibold)).foregroundStyle(Theme.warn)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right").foregroundStyle(Theme.muted)
-            }
-            Text(program.summary).font(.footnote).foregroundStyle(Theme.soft).multilineTextAlignment(.leading)
-            HStack(spacing: 6) {
-                chip("calendar", program.days)
-                chip("clock", "\(program.minutes) min")
-                chip("mappin.and.ellipse", program.place)
-            }
-        }
-        .padding(16)
-        .background(CardBackground(radius: 22))
-    }
-
-    private func chip(_ icon: String, _ t: String) -> some View {
-        Label(t, systemImage: icon).font(.caption2.weight(.bold)).lineLimit(1)
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(Theme.card2, in: Capsule())
-            .foregroundStyle(Theme.soft)
-    }
-}
-
 struct ProgramDetailView: View {
     @Environment(DataStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
     let program: ProgramPreset
     @State private var confirm = false
     @State private var added = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                ProgramCard(program: program)
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(program.summary).font(.body).fixedSize(horizontal: false, vertical: true)
+                    Text("\(program.level), \(program.days), \(program.minutes) min, \(program.place)").font(.subheadline).foregroundStyle(Theme.muted)
+                }
+                .padding(.horizontal, 4)
                 ForEach(program.routines) { r in
-                    Card {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(r.name).font(.headline)
-                            ForEach(r.items) { it in
-                                HStack {
-                                    Text(ExerciseDB.name(it.exerciseId)).font(.subheadline)
-                                    Spacer()
-                                    Text("\(it.sets) × \(it.repMin)–\(it.repMax)").font(.subheadline.weight(.bold)).monospacedDigit()
-                                        .foregroundStyle(Theme.soft)
-                                }
-                            }
+                    SectionHeader(r.name)
+                    RowGroup {
+                        ForEach(r.items) { it in
+                            ListRow(title: ExerciseDB.name(it.exerciseId),
+                                    value: "\(it.sets) × \(it.repMin)–\(it.repMax)" + (SetText.timed.contains(it.exerciseId) ? " s" : ""), chevron: false)
                         }
                     }
                 }
-                Text("Zahlen sind Sätze × Wiederholungen. Bei Halte-Übungen wie Unterarmstütz sind es Sekunden. Sobald du alle Sätze am oberen Ende schaffst, schlägt die App mehr Gewicht vor.")
-                    .font(.caption).foregroundStyle(Theme.muted).padding(.horizontal, 4)
-                Button { confirm = true } label: {
-                    Label(added ? "Übernommen" : "Programm übernehmen", systemImage: added ? "checkmark.circle.fill" : "plus.circle.fill")
-                        .font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .foregroundStyle(Theme.bg)
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(.press)
-                .disabled(added)
-                .sensoryFeedback(.success, trigger: added)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 30)
+            .padding(.vertical, 8)
         }
         .screenBackground()
+        .safeAreaInset(edge: .bottom) {
+            Button(added ? "Übernommen" : "Programm übernehmen") { confirm = true }
+                .buttonStyle(.main).disabled(added)
+                .sensoryFeedback(.success, trigger: added)
+                .padding(.horizontal, 20).padding(.vertical, 10)
+        }
         .navigationTitle(program.name)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .confirmationDialog("Programm übernehmen", isPresented: $confirm, titleVisibility: .visible) {
             Button("Zu meinen Routinen hinzufügen") { apply(replace: false) }
             if !store.data.routines.isEmpty {
                 Button("Meine Routinen ersetzen", role: .destructive) { apply(replace: true) }
             }
         } message: {
-            Text("Dein Verlauf und deine Bestwerte bleiben in beiden Fällen erhalten.")
+            Text("Dein Verlauf und deine Bestwerte bleiben erhalten.")
         }
     }
 
@@ -152,7 +107,7 @@ struct ProfileSetupView: View {
                     if page == 0 { page = 1 } else { save() }
                 } label: {
                     Text(page == 0 ? "Weiter" : "Los geht's").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 16)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).foregroundStyle(Theme.bg)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).foregroundStyle(Theme.onAccent)
                 }
                 .buttonStyle(.press)
                 .sensoryFeedback(.impact(weight: .medium), trigger: page)
@@ -194,12 +149,7 @@ struct ProfileSetupView: View {
                 }
             }
             Section {
-                Toggle("Finanzen-Tab anzeigen", isOn: $p.showFinance)
-            } footer: {
-                Text("Nur sinnvoll, wenn du eine eigene Finanz-App verbunden hast. Lässt sich jederzeit in den Einstellungen ändern.")
-            }
-            Section {
-                Label("Programme für Kraft findest du unter Training → Kraft, Laufpläne unter Training → Plan.", systemImage: "figure.strengthtraining.traditional")
+                Label("Kraftprogramme und Laufpläne findest du im Tab Training.", systemImage: "figure.strengthtraining.traditional")
                     .font(.footnote)
             }
         }

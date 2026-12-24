@@ -2,302 +2,170 @@ import SwiftUI
 import Charts
 import HealthKit
 
+/// Eine Nacht: Schluss, Phasen, Regelmäßigkeit
 struct SleepView: View {
     @Environment(AppModel.self) private var model
     @State private var index: Int? = nil
     @State private var heart: [HRPoint] = []
+    /// Startet auf der Nacht vor diesem Tag, ohne Angabe auf der letzten
+    var day: Date? = nil
 
     private var nights: [SleepNight] { model.nights }
-    private var current: Int { index ?? max(0, nights.count - 1) }
+    private var current: Int {
+        index ?? day.flatMap { d in nights.lastIndex { Calendar.current.isDate($0.wakeDay, inSameDayAs: d) } } ?? max(0, nights.count - 1)
+    }
     private var night: SleepNight? { nights.indices.contains(current) ? nights[current] : nil }
-    private var day: DayMetrics? { night.flatMap { n in model.days.first { $0.day == n.wakeDay } } }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 16) {
                 if let n = night {
                     header(n)
                     summary(n)
                     stages(n)
-                    heartCard(n)
-                    nightValues
-                    SectionHeader("Heute Nacht")
-                    tonight
-                    SectionHeader("Regelmäßigkeit", trailing: "14 Nächte")
+                    if !heart.isEmpty { heartCard }
                     regularity
+                    RowGroup {
+                        NavigationLink { SleepPlanView() } label: {
+                            ListRow(icon: "alarm.fill", color: Theme.sleep, title: "Plan für heute Nacht", value: model.sleepPlan.map { Fmt.time($0.bedtime) })
+                        }
+                        NavigationLink { MetricDetailView(kind: .sleep) } label: { ListRow(icon: "chart.bar.fill", color: Theme.sleep, title: "Verlauf") }
+                        NavigationLink { VitalsView() } label: { ListRow(icon: "waveform.path.ecg", color: Theme.heart, title: "Vitalwerte der Nacht") }
+                    }
+                    .buttonStyle(.press)
                 } else {
-                    Card { Text("Noch keine Schlafdaten.").foregroundStyle(Theme.soft) }
+                    ContentUnavailableView("Keine Schlafdaten", systemImage: "bed.double", description: Text("Trag die Watch eine Nacht lang."))
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 30)
+            .padding(.vertical, 8)
         }
         .screenBackground()
         .navigationTitle("Schlaf")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                InfoButton(title: "Schlaf", text: """
+                Dein Bedarf besteht aus dem Grundbedarf, einem Zuschlag für die Belastung des Tages und einem Teil der Schlafschuld.
+
+                Tiefschlaf liegt bei Erwachsenen meist zwischen 13 und 25 %, REM zwischen 18 und 28 %. Die Watch schätzt die Phasen aus Bewegung und Puls. Einzelne Nächte sind ungenau, der Wochenschnitt ist brauchbar.
+
+                Regelmäßigkeit (Sleep Regularity Index) sagt, wie oft du zur selben Uhrzeit im selben Zustand bist wie am Tag davor. 100 ist perfekt.
+                """)
+            }
+        }
         .task(id: night?.id) { await loadHeart() }
     }
 
     private func header(_ n: SleepNight) -> some View {
         HStack {
-            Button { index = max(0, current - 1) } label: { Image(systemName: "chevron.left").frame(width: 36, height: 36) }
-                .disabled(current == 0)
-                .accessibilityLabel("Vorherige Nacht")
+            Button { index = max(0, current - 1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 36) }
+                .disabled(current == 0).accessibilityLabel("Vorherige Nacht")
             Spacer()
-            Text("Nacht auf " + Fmt.day(n.wakeDay)).font(.subheadline.weight(.semibold))
+            Text(Calendar.current.isDateInToday(n.wakeDay) ? "Letzte Nacht" : "Nacht auf " + Fmt.shortDay(n.wakeDay)).font(.headline)
             Spacer()
-            Button { index = min(nights.count - 1, current + 1) } label: { Image(systemName: "chevron.right").frame(width: 36, height: 36) }
-                .disabled(current >= nights.count - 1)
-                .accessibilityLabel("Nächste Nacht")
+            Button { index = min(nights.count - 1, current + 1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 36) }
+                .disabled(current >= nights.count - 1).accessibilityLabel("Nächste Nacht")
         }
-        .buttonStyle(.press)
-        .foregroundStyle(Theme.text)
+        .font(.body.weight(.semibold))
     }
 
     private func summary(_ n: SleepNight) -> some View {
-        let score = model.sleepScore(n)
-        let need = model.sleepBaseHours * 3600
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 16) {
-                ZStack {
-                    Ring(progress: Double(score) / 100, color: Theme.sleep, lineWidth: 11)
-                    VStack(spacing: 0) {
-                        Text("\(score)").font(.system(size: 30, weight: .heavy))
-                        Text("Score").font(.caption2.weight(.bold)).foregroundStyle(Theme.muted)
-                    }
-                }
-                .frame(width: 104, height: 104)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(Fmt.hm(n.asleep) + " h").font(.title.weight(.heavy))
-                    Text("von \(Fmt.hm(need)) h Bedarf · \(Int(min(100, n.asleep / need * 100))) %")
-                        .font(.footnote).foregroundStyle(Theme.muted)
-                    Bar(fraction: n.asleep / need, color: Theme.sleep).padding(.top, 4)
-                }
-            }
-            HStack(spacing: 6) {
-                miniStat("Im Bett", Fmt.time(n.bedTime))
-                miniStat("Eingeschlafen", "\(Int(n.latency / 60)) min")
-                miniStat("Wach", "\(n.awakenings.count)× · \(Int(n.time(.awake) / 60)) min")
-                miniStat("Effizienz", "\(Int(n.efficiency * 100)) %")
-            }
+        let need: Double = Calendar.current.isDateInToday(n.wakeDay) ? model.needForLastNight : model.sleepBaseHours * 3600
+        let diff: Double = n.asleep - need
+        return VStack(alignment: .leading, spacing: 10) {
+            BigValue(value: Fmt.hm(n.asleep), unit: "h", size: 48)
+            Verdict(text: diff >= -900 ? "Dein Bedarf von \(Fmt.hm(need)) h ist gedeckt." : "\(Fmt.hm(-diff)) h weniger als dein Bedarf von \(Fmt.hm(need)) h.",
+                    color: diff >= -900 ? Theme.good : diff > -5400 ? Theme.warn : Theme.bad)
         }
-        .padding(18)
-        .background(CardBackground(radius: 26))
-    }
-
-    private func miniStat(_ t: String, _ v: String) -> some View {
-        VStack(spacing: 2) {
-            Text(t).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-            Text(v).font(.footnote.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
-        .background(Theme.card2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(.horizontal, 4)
     }
 
     private func stages(_ n: SleepNight) -> some View {
         Card {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Schlafphasen").font(.subheadline.weight(.bold))
+            VStack(alignment: .leading, spacing: 14) {
+                Text("\(Fmt.time(n.bedTime)) bis \(Fmt.time(n.end))").font(.subheadline.weight(.semibold))
                 Chart(n.segments) { s in
-                    RectangleMark(
-                        xStart: .value("Start", s.start),
-                        xEnd: .value("Ende", s.end),
-                        y: .value("Phase", s.stage.label)
-                    )
-                    .foregroundStyle(s.stage.color)
-                    .cornerRadius(3)
+                    RectangleMark(xStart: .value("Start", s.start), xEnd: .value("Ende", s.end), y: .value("Phase", s.stage.label))
+                        .foregroundStyle(s.stage.color)
+                        .cornerRadius(3)
                 }
                 .chartYScale(domain: ["Wach", "REM", "Kern", "Tief"])
                 .chartXAxis {
                     AxisMarks(values: .stride(by: .hour, count: 2)) { _ in
-                        AxisGridLine().foregroundStyle(Theme.line)
-                        AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute())
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).locale(Fmt.de))
                     }
                 }
                 .frame(height: 150)
-
-                let asleep = max(1, n.asleep)
-                ForEach([SleepStage.deep, .core, .rem, .awake]) { st in
-                    let t = n.time(st)
-                    let share = st == .awake ? t / max(1, n.span) : t / asleep
-                    HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: 3).fill(st.color).frame(width: 10, height: 10)
-                        Text(stageName(st)).font(.footnote)
-                        Spacer()
-                        Text(Fmt.hm(t)).font(.footnote.weight(.heavy))
-                        Text("\(Int((share * 100).rounded())) %")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(stageOK(st, share) ? Theme.good : Theme.muted)
-                            .frame(width: 48, alignment: .trailing)
-                    }
-                }
-                if !n.hasStages {
-                    Text("Diese Nacht hat keine Schlafphasen (z.B. ohne Watch aufgezeichnet).").font(.caption).foregroundStyle(Theme.muted)
-                }
-            }
-        }
-    }
-
-    private func stageName(_ s: SleepStage) -> String {
-        switch s {
-        case .deep: return "Tiefschlaf"
-        case .core: return "Kernschlaf"
-        case .rem: return "REM"
-        case .awake: return "Wach"
-        }
-    }
-
-    private func stageOK(_ s: SleepStage, _ share: Double) -> Bool {
-        switch s {
-        case .deep: return share >= 0.13 && share <= 0.25
-        case .rem: return share >= 0.18 && share <= 0.28
-        default: return false
-        }
-    }
-
-    private func heartCard(_ n: SleepNight) -> some View {
-        Card {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Puls im Schlaf").font(.subheadline.weight(.bold))
-                    Spacer()
-                    if let m = heart.min(by: { $0.bpm < $1.bpm }) {
-                        Text("Tiefster Wert \(Fmt.time(m.date))").font(.caption).foregroundStyle(Theme.muted)
-                    }
-                }
-                if heart.isEmpty {
-                    Text("Keine Pulsdaten für diese Nacht.").font(.footnote).foregroundStyle(Theme.soft)
-                } else {
-                    Chart(heart) { p in
-                        LineMark(x: .value("Zeit", p.date), y: .value("Puls", p.bpm))
-                            .interpolationMethod(.catmullRom)
-                            .foregroundStyle(Theme.bad)
-                    }
-                    .chartYScale(domain: .automatic(includesZero: false))
-                    .chartXAxis(.hidden)
-                    .frame(height: 90)
-                    let v = heart.map(\.bpm)
-                    HStack {
-                        StatInline(title: "Minimum", value: "\(Int(v.min() ?? 0)) bpm")
-                        StatInline(title: "Ø Nacht", value: "\(Int(v.reduce(0, +) / Double(v.count))) bpm")
-                        StatInline(title: "Maximum", value: "\(Int(v.max() ?? 0)) bpm")
-                    }
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private var nightValues: some View {
-        let idx = model.days.firstIndex { $0.day == night?.wakeDay } ?? max(0, model.days.count - 1)
-        let d = day
-        VStack(spacing: 0) {
-            let hb = Analytics.baseline(model.days, before: idx, \.hrv)
-            MetricRow(title: "HRV nachts", subtitle: hb.map { "Basis \(Fmt.num($0.mean)) ms" },
-                      value: d?.hrv.map { Fmt.num($0) + " ms" } ?? "–",
-                      badge: badge(d?.hrv, hb, higherIsBetter: true))
-            Divider().overlay(Theme.line)
-            let rb = Analytics.baseline(model.days, before: idx, \.resp)
-            MetricRow(title: "Atemfrequenz", subtitle: rb.map { "Basis \(Fmt.num($0.mean, 1)) /min" },
-                      value: d?.resp.map { Fmt.num($0, 1) + " /min" } ?? "–",
-                      badge: badge(d?.resp, rb, higherIsBetter: false))
-            Divider().overlay(Theme.line)
-            MetricRow(title: "Blutsauerstoff", subtitle: "Spanne der Nacht",
-                      value: d?.spo2.map { s in "\(Int(((d?.spo2Min ?? s) * 100).rounded()))–\(Int((s * 100).rounded()) + 1) %" } ?? "–",
-                      badge: d?.spo2.map { $0 >= 0.94 ? ("NORMAL", Theme.good) : ("NIEDRIG", Theme.warn) })
-            Divider().overlay(Theme.line)
-            let tb = Analytics.baseline(model.days, before: idx, \.temp)
-            MetricRow(title: "Handgelenk-Temperatur", subtitle: "zur Basis",
-                      value: tempText(d?.temp, tb?.mean),
-                      badge: tempBadge(d?.temp, tb?.mean))
-        }
-        .padding(.horizontal, 16)
-        .background(CardBackground(radius: 22))
-    }
-
-    private func badge(_ v: Double?, _ b: (mean: Double, sd: Double)?, higherIsBetter: Bool) -> (String, Color)? {
-        guard let v, let b else { return nil }
-        let z = (v - b.mean) / b.sd
-        if higherIsBetter { return z > 0.4 ? ("GUT", Theme.good) : z < -1 ? ("NIEDRIG", Theme.warn) : ("NORMAL", Theme.good) }
-        return z > 1.5 ? ("ERHÖHT", Theme.warn) : ("NORMAL", Theme.good)
-    }
-
-    private func tempText(_ t: Double?, _ base: Double?) -> String {
-        guard let t, let base else { return "–" }
-        let d = t - base
-        return (d >= 0 ? "+" : "−") + Fmt.num(abs(d), 1) + " °C"
-    }
-
-    private func tempBadge(_ t: Double?, _ base: Double?) -> (String, Color)? {
-        guard let t, let base else { return nil }
-        return abs(t - base) > 0.5 ? ("AUFFÄLLIG", Theme.warn) : ("NORMAL", Theme.good)
-    }
-
-    private var tonight: some View {
-        let need = model.needTonight
-        return Card {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("DEIN BEDARF").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
-                        Text(Fmt.hm(need.total) + " h").font(.title.weight(.heavy))
-                    }
-                    Spacer()
-                    if let p = model.sleepPlan {
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Text("INS BETT UM").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
-                            Text(Fmt.time(p.bedtime)).font(.title.weight(.heavy)).foregroundStyle(Theme.accent)
+                if n.hasStages {
+                    HStack(spacing: 0) {
+                        ForEach([SleepStage.deep, .core, .rem, .awake]) { st in
+                            VStack(alignment: .leading, spacing: 2) {
+                                HStack(spacing: 5) {
+                                    Circle().fill(st.color).frame(width: 8, height: 8)
+                                    Text(st.label).font(.footnote).foregroundStyle(Theme.muted)
+                                }
+                                Text(Fmt.hm(n.time(st))).font(.subheadline.weight(.semibold)).monospacedDigit()
+                                Text(st == .awake ? "\(n.awakenings.count)×" : "\(Int((n.time(st) / max(1, n.asleep) * 100).rounded())) %").font(.footnote).foregroundStyle(Theme.muted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                }
-                kv("Grundbedarf", Fmt.hm(need.base))
-                kv("+ Belastung heute", "+" + Fmt.hm(need.strain))
-                kv("+ Schlafschuld abbauen", "+" + Fmt.hm(need.debt))
-                if let p = model.sleepPlan {
-                    Text("Wecker \(Fmt.time(p.wake)) (\(p.sourceText)). Schlafschuld der letzten 14 Nächte: \(Fmt.hm(need.weeklyDebt)) h.")
-                        .font(.caption).foregroundStyle(Theme.soft)
-                        .padding(10)
-                        .background(Theme.card2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                } else {
+                    Text("Diese Nacht wurde ohne Schlafphasen aufgezeichnet.").font(.footnote).foregroundStyle(Theme.muted)
                 }
             }
         }
     }
 
-    private func kv(_ k: String, _ v: String) -> some View {
-        HStack { Text(k).foregroundStyle(Theme.muted); Spacer(); Text(v).fontWeight(.bold) }.font(.footnote)
+    private var heartCard: some View {
+        let v = heart.map(\.bpm)
+        return Card {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Puls im Schlaf").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Text("Tiefster \(Int(v.min() ?? 0)), Schnitt \(Int(Stats.mean(v) ?? 0)) bpm").font(.footnote).foregroundStyle(Theme.muted)
+                }
+                Chart(heart) { p in
+                    LineMark(x: .value("Zeit", p.date), y: .value("Puls", p.bpm))
+                        .interpolationMethod(.monotone).foregroundStyle(Theme.heart).lineStyle(StrokeStyle(lineWidth: 1.5))
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .miniChart()
+                .frame(height: 70)
+            }
+        }
     }
 
     private var regularity: some View {
         let recent = Array(model.nights.suffix(14))
+        let sri = SleepRegularity.sri(model.nights)
         return Card {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Regelmäßigkeit").font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if let s = sri { Text("\(Fmt.num(s)) von 100").font(.subheadline.weight(.semibold)) }
+                }
                 Chart(recent) { n in
-                    BarMark(
-                        x: .value("Nacht", n.wakeDay, unit: .day),
-                        yStart: .value("Bett", Analytics.noonMinutes(n.bedTime)),
-                        yEnd: .value("Auf", Analytics.noonMinutes(n.end)),
-                        width: .ratio(0.55)
-                    )
-                    .foregroundStyle(isWeekend(n.wakeDay) ? Theme.warn : Theme.sleep)
-                    .cornerRadius(5)
+                    BarMark(x: .value("Nacht", n.wakeDay, unit: .day),
+                            yStart: .value("Bett", Analytics.noonMinutes(n.bedTime)),
+                            yEnd: .value("Auf", Analytics.noonMinutes(n.end)), width: .ratio(0.5))
+                        .foregroundStyle(isWeekend(n.wakeDay) ? Theme.sleep.opacity(0.4) : Theme.sleep)
+                        .cornerRadius(4)
                 }
                 .chartYScale(domain: .automatic(includesZero: false, reversed: true))
                 .chartYAxis {
-                    AxisMarks(values: [660, 780, 900, 1020, 1140]) { v in
-                        AxisGridLine().foregroundStyle(Theme.line)
+                    AxisMarks(position: .trailing, values: [660, 840, 1020, 1200]) { v in
+                        AxisGridLine()
                         AxisValueLabel { Text(clockLabel(v.as(Double.self) ?? 0)) }
                     }
                 }
                 .chartXAxis(.hidden)
-                .frame(height: 150)
-                HStack(alignment: .firstTextBaseline) {
-                    if let c = Analytics.consistency(model.nights) {
-                        Text("\(c) %").font(.title3.weight(.heavy))
-                        Text("Konsistenz").font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    Spacer()
-                    Text("Wochenende orange").font(.caption).foregroundStyle(Theme.warn)
-                }
+                .frame(height: 140)
+                Text("14 Nächte, Wochenenden heller").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -326,8 +194,8 @@ struct StatInline: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(value).font(.subheadline.weight(.heavy))
+            Text(title).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
+            Text(value).font(.system(.title3, design: .rounded).weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

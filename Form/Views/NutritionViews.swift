@@ -43,217 +43,238 @@ extension DataStore {
 
 // MARK: Tagesansicht
 
+/// Ernährung: was noch übrig ist, vier Mahlzeiten, Wasser und Gewicht
 struct NutritionView: View {
     @Environment(DataStore.self) private var store
     @Environment(AppModel.self) private var model
     @State private var day = Calendar.current.startOfDay(for: .now)
     @State private var addMeal: Meal?
-    @State private var editing: FoodEntry?
-    @State private var showBreakdown = false
-    @State private var quickMeal: Meal?
-    @State private var templateMeal: Meal?
-    @State private var saveTemplateMeal: Meal?
-    @State private var templateName = ""
 
     var body: some View {
+        let sum = Macros.sum(store.entries(on: day))
+        let t = store.nutritionTargets(model: model, day: day)
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    dayPicker
-                    let entries = store.entries(on: day)
-                    let sum = Macros.sum(entries)
-                    let t = store.nutritionTargets(model: model, day: day)
+                VStack(alignment: .leading, spacing: 16) {
+                    DayStepper(day: $day, first: Calendar.current.addDays(-365, to: .now))
                     summary(sum, t)
-                    if showBreakdown { breakdown(t) }
-                    trainingHint(t)
-                    ForEach(Meal.allCases) { meal in
-                        mealSection(meal, entries.filter { $0.meal == meal })
+                    meals
+                    RowGroup {
+                        WaterCard(day: day)
+                        WeightCard(day: day)
                     }
-                    SectionHeader("Körper")
-                    WaterCard(day: day)
-                    WeightCard(day: day)
-                    HStack {
-                        SectionHeader("Letzte 7 Tage")
-                        Spacer()
-                        NavigationLink { NutritionHistoryView() } label: { HStack(spacing: 4) { Text("Verlauf").font(.subheadline.weight(.bold)); Chevron() } }
-                            .buttonStyle(.press).padding(.top, 14)
+                    RowGroup {
+                        NavigationLink { NutritionHistoryView() } label: { ListRow(icon: "chart.bar.fill", color: Theme.food, title: "Verlauf") }
+                        NavigationLink { TargetView(targets: t) } label: { ListRow(icon: "function", color: Color(uiColor: .systemGray), title: "So entsteht dein Ziel", value: "\(Fmt.num(t.kcal)) kcal") }
+                        NavigationLink { RecipeListView() } label: { ListRow(icon: "book.fill", color: Theme.good, title: "Rezepte", value: store.data.recipes.isEmpty ? nil : "\(store.data.recipes.count)") }
                     }
-                    WeekKcalChart(endDay: day, target: t.kcal)
+                    .buttonStyle(.press)
                 }
                 .padding(.horizontal, 16)
-                .padding(.bottom, 30)
+                .padding(.bottom, 24)
             }
             .screenBackground()
             .navigationTitle("Ernährung")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NavigationLink { RecipeListView() } label: { Image(systemName: "text.book.closed") }
-                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { addMeal = Meal.now } label: { Image(systemName: "plus.circle.fill").font(.title3) }
+                    Button { addMeal = Meal.now } label: { Image(systemName: "plus") }.accessibilityLabel("Lebensmittel eintragen")
                 }
             }
             .sheet(item: $addMeal) { meal in AddFoodView(meal: meal, day: day) }
-            .sheet(item: $quickMeal) { meal in QuickAddView(meal: meal, day: day) }
-            .sheet(item: $templateMeal) { meal in MealTemplatesView(meal: meal, day: day) }
-            .alert("Mahlzeit speichern", isPresented: Binding(get: { saveTemplateMeal != nil }, set: { if !$0 { saveTemplateMeal = nil } })) {
-                TextField("Name, z. B. Mein Frühstück", text: $templateName)
-                Button("Speichern") {
-                    guard let m = saveTemplateMeal else { return }
-                    let items = store.entries(on: day).filter { $0.meal == m }.map { RecipeIngredient(food: $0.food, grams: $0.grams) }
-                    let name = templateName.isEmpty ? m.label : templateName
-                    store.update { $0.mealTemplates.append(MealTemplate(name: name, items: items)) }
-                    saveTemplateMeal = nil; templateName = ""
-                }
-                Button("Abbrechen", role: .cancel) { saveTemplateMeal = nil }
-            }
-            .sheet(item: $editing) { e in AmountView(food: e.food, meal: e.meal, day: e.date, existing: e) { editing = nil } }
         }
-    }
-
-    private var dayPicker: some View {
-        let cal = Calendar.current
-        let isToday = cal.isDateInToday(day)
-        return HStack {
-            Button { day = cal.addDays(-1, to: day) } label: { Image(systemName: "chevron.left").font(.headline).frame(width: 40, height: 36) }
-            Spacer()
-            VStack(spacing: 0) {
-                Text(isToday ? "Heute" : cal.isDateInYesterday(day) ? "Gestern" : Fmt.shortDay(day)).font(.headline)
-                if !isToday { Button("Zu heute") { day = cal.startOfDay(for: .now) }.font(.caption) }
-            }
-            Spacer()
-            Button { day = cal.addDays(1, to: day) } label: { Image(systemName: "chevron.right").font(.headline).frame(width: 40, height: 36) }
-                .disabled(isToday)
-        }
-        .foregroundStyle(Theme.text)
     }
 
     private func summary(_ m: Macros, _ t: NutritionTargets) -> some View {
-        let left = t.kcal - m.kcal
-        return VStack(spacing: 16) {
-            HStack(spacing: 20) {
+        let left: Double = t.kcal - m.kcal
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 22) {
                 ZStack {
-                    Ring(progress: m.kcal / max(1, t.kcal), color: m.kcal > t.kcal * 1.05 ? Theme.warn : Theme.accent, lineWidth: 13)
+                    Ring(progress: m.kcal / max(1, t.kcal), color: Theme.food, lineWidth: 13)
                     VStack(spacing: 0) {
-                        Text(Fmt.num(abs(left))).font(.title2.weight(.heavy)).monospacedDigit()
-                        Text(left >= 0 ? "übrig" : "drüber").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                        Text(Fmt.num(abs(left))).font(.system(size: 26, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+                        Text(left >= 0 ? "kcal übrig" : "kcal drüber").font(.caption).foregroundStyle(Theme.muted)
                     }
                 }
-                .frame(width: 118, height: 118)
-                VStack(alignment: .leading, spacing: 8) {
-                    kv("Ziel", Fmt.num(t.kcal) + " kcal")
-                    kv("Gegessen", Fmt.num(m.kcal) + " kcal")
-                    Button { withAnimation { showBreakdown.toggle() } } label: {
-                        Label(showBreakdown ? "Weniger" : "So entsteht dein Ziel", systemImage: "info.circle")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .foregroundStyle(Theme.accent)
-                }
-                Spacer(minLength: 0)
-            }
-            HStack(spacing: 10) {
-                MacroBar(name: "Eiweiß", value: m.protein, target: t.protein, color: Theme.accent)
-                MacroBar(name: "Kohlenhydrate", value: m.carbs, target: t.carbs, color: Theme.sleep)
-                MacroBar(name: "Fett", value: m.fat, target: t.fat, color: Theme.warn)
-            }
-        }
-        .padding(18)
-        .background(CardBackground(radius: 26))
-    }
-
-    private func kv(_ k: String, _ v: String) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(k).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(v).font(.headline.weight(.heavy)).monospacedDigit()
-        }
-    }
-
-    private func breakdown(_ t: NutritionTargets) -> some View {
-        Card {
-            VStack(spacing: 0) {
-                MetricRow(title: "Grundumsatz", subtitle: "Mifflin-St Jeor aus Größe, Gewicht, Alter", value: Fmt.num(t.bmr) + " kcal")
-                Divider().overlay(Theme.line)
-                MetricRow(title: "Alltag & Bewegung", subtitle: "Aktive Energie laut Watch plus Grundbewegung", value: "+" + Fmt.num(t.activity) + " kcal")
-                if t.plannedBonus > 0 {
-                    Divider().overlay(Theme.line)
-                    MetricRow(title: "Geplanter Lauf", subtitle: "Etwa 1 kcal pro kg und km", value: "+" + Fmt.num(t.plannedBonus) + " kcal")
-                }
-                if t.goalDelta != 0 {
-                    Divider().overlay(Theme.line)
-                    MetricRow(title: "Ziel: " + store.data.profile.goal.label, value: (t.goalDelta > 0 ? "+" : "−") + Fmt.num(abs(t.goalDelta)) + " kcal")
-                }
-                Divider().overlay(Theme.line)
-                MetricRow(title: "Eiweiß", subtitle: "\(Fmt.num(store.data.profile.proteinPerKg, 1)) g pro kg Körpergewicht", value: Fmt.num(t.protein) + " g")
-            }
-        }
-    }
-
-    @ViewBuilder private func trainingHint(_ t: NutritionTargets) -> some View {
-        if t.plannedBonus > 0, let r = store.data.plan?.run(on: day) {
-            Hint(icon: "fork.knife", title: "Trainingstag: \(r.title)",
-                 text: "Dein Ziel liegt \(Fmt.num(t.plannedBonus)) kcal höher. Das meiste davon als Kohlenhydrate, idealerweise 2 bis 3 Stunden vor dem Lauf und danach mit Eiweiß.",
-                 color: Theme.sleep)
-        } else if store.restrictions.trainingPaused {
-            Hint(icon: "cross.case", title: "Krank", text: "Genug trinken und essen. Jetzt ist kein guter Moment für ein Defizit.", color: Theme.warn)
-        }
-    }
-
-    private func mealSection(_ meal: Meal, _ entries: [FoodEntry]) -> some View {
-        let kcal = entries.reduce(0) { $0 + $1.kcal }
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Text(meal.label).font(.headline)
-                Text(entries.isEmpty ? "" : Fmt.num(kcal) + " kcal").font(.subheadline).foregroundStyle(Theme.muted)
-                Spacer()
-                Menu {
-                    Button { addMeal = meal } label: { Label("Lebensmittel hinzufügen", systemImage: "plus") }
-                    Button { quickMeal = meal } label: { Label("Schnell-Eintrag (nur Kalorien)", systemImage: "bolt") }
-                    Button { templateMeal = meal } label: { Label("Gespeicherte Mahlzeit einfügen", systemImage: "tray.and.arrow.down") }
-                    Button { copyYesterday(meal) } label: { Label("Von gestern übernehmen", systemImage: "doc.on.doc") }
-                    if !entries.isEmpty {
-                        Button { templateName = ""; saveTemplateMeal = meal } label: { Label("Als Mahlzeit speichern", systemImage: "square.and.arrow.down") }
-                    }
-                } label: {
-                    Image(systemName: "plus").font(.headline).frame(width: 34, height: 30)
-                        .background(Theme.card2, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                } primaryAction: {
-                    addMeal = meal
+                .frame(width: 130, height: 130)
+                VStack(spacing: 12) {
+                    MacroBar(name: "Eiweiß", value: m.protein, target: t.protein, color: Theme.load)
+                    MacroBar(name: "Kohlenhydrate", value: m.carbs, target: t.carbs, color: Theme.food)
+                    MacroBar(name: "Fett", value: m.fat, target: t.fat, color: Theme.body)
                 }
             }
-            .padding(.vertical, 12)
-            ForEach(entries) { e in
-                Divider().overlay(Theme.line)
-                Button { editing = e } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(e.food.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Text("\(Fmt.num(e.grams)) g · E \(Fmt.num(e.protein)) · K \(Fmt.num(e.carbs)) · F \(Fmt.num(e.fat))")
-                                .font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        Spacer()
-                        Text(Fmt.num(e.kcal)).font(.subheadline.weight(.bold)).monospacedDigit()
-                    }
-                    .padding(.vertical, 9)
-                    .contentShape(Rectangle())
+            if t.plannedBonus > 0 {
+                Text("Heute \(Fmt.num(t.plannedBonus)) kcal mehr wegen deines Laufs, am besten Kohlenhydrate.").font(.footnote).foregroundStyle(Theme.muted)
+            } else if store.restrictions.trainingPaused {
+                Text("Du bist krank. Iss genug, jetzt ist kein guter Moment für ein Defizit.").font(.footnote).foregroundStyle(Theme.muted)
+            }
+        }
+        .padding(16)
+        .background(CardBackground())
+    }
+
+    private var meals: some View {
+        RowGroup {
+            ForEach(Meal.allCases) { meal in
+                let e = store.entries(on: day).filter { $0.meal == meal }
+                if e.isEmpty {
+                    Button { addMeal = meal } label: { row(meal, e) }
+                } else {
+                    NavigationLink { MealView(meal: meal, day: day) } label: { row(meal, e) }
                 }
-                .buttonStyle(.press)
-                .contextMenu {
-                    Button(role: .destructive) { store.update { $0.entries.removeAll { $0.id == e.id } } } label: { Label("Löschen", systemImage: "trash") }
-                }
+            }
+        }
+        .buttonStyle(.press)
+    }
+
+    private func row(_ meal: Meal, _ e: [FoodEntry]) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(meal.label).font(.body).foregroundStyle(Theme.text)
+                if !e.isEmpty { Text(e.map(\.food.name).joined(separator: ", ")).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1) }
+            }
+            Spacer(minLength: 8)
+            if e.isEmpty {
+                Image(systemName: "plus").font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
+            } else {
+                Text("\(Fmt.num(e.reduce(0) { $0 + $1.kcal })) kcal").foregroundStyle(Theme.muted).monospacedDigit()
+                Chevron()
             }
         }
         .padding(.horizontal, 16)
-        .padding(.bottom, entries.isEmpty ? 0 : 6)
-        .background(CardBackground(radius: 22))
+        .padding(.vertical, 11)
+        .frame(minHeight: 50)
+        .rowLine()
+        .contentShape(Rectangle())
+    }
+}
+
+/// Eine Mahlzeit mit allen Einträgen
+struct MealView: View {
+    @Environment(DataStore.self) private var store
+    let meal: Meal
+    let day: Date
+    @State private var adding = false
+    @State private var quick = false
+    @State private var templates = false
+    @State private var saving = false
+    @State private var templateName = ""
+    @State private var editing: FoodEntry?
+
+    var body: some View {
+        let entries = store.entries(on: day).filter { $0.meal == meal }
+        let m = Macros.sum(entries)
+        List {
+            Section {
+                HStack {
+                    StatInline(title: "kcal", value: Fmt.num(m.kcal))
+                    StatInline(title: "Eiweiß", value: Fmt.num(m.protein) + " g")
+                    StatInline(title: "Kohlenh.", value: Fmt.num(m.carbs) + " g")
+                    StatInline(title: "Fett", value: Fmt.num(m.fat) + " g")
+                }
+            }
+            Section {
+                ForEach(entries) { e in
+                    Button { editing = e } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(e.food.title).foregroundStyle(Theme.text).lineLimit(1)
+                                Text("\(Fmt.num(e.grams)) g").font(.footnote).foregroundStyle(Theme.muted)
+                            }
+                            Spacer()
+                            Text(Fmt.num(e.kcal)).foregroundStyle(Theme.muted).monospacedDigit()
+                        }
+                    }
+                }
+                .onDelete { idx in
+                    let ids = Set(idx.map { entries[$0].id })
+                    store.update { $0.entries.removeAll { ids.contains($0.id) } }
+                }
+                Button { adding = true } label: { Label("Lebensmittel hinzufügen", systemImage: "plus") }
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle(meal.label)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button { quick = true } label: { Label("Nur Kalorien eintragen", systemImage: "bolt") }
+                    Button { templates = true } label: { Label("Gespeicherte Mahlzeit einfügen", systemImage: "tray.and.arrow.down") }
+                    Button { copyYesterday() } label: { Label("Von gestern übernehmen", systemImage: "doc.on.doc") }
+                    if !entries.isEmpty { Button { templateName = ""; saving = true } label: { Label("Als Mahlzeit sichern", systemImage: "square.and.arrow.down") } }
+                } label: { Image(systemName: "ellipsis.circle") }
+            }
+        }
+        .sheet(isPresented: $adding) { AddFoodView(meal: meal, day: day) }
+        .sheet(isPresented: $quick) { QuickAddView(meal: meal, day: day) }
+        .sheet(isPresented: $templates) { MealTemplatesView(meal: meal, day: day) }
+        .sheet(item: $editing) { e in AmountView(food: e.food, meal: e.meal, day: e.date, existing: e) { editing = nil } }
+        .alert("Mahlzeit sichern", isPresented: $saving) {
+            TextField("Name, z. B. Mein Frühstück", text: $templateName)
+            Button("Sichern") {
+                let items = entries.map { RecipeIngredient(food: $0.food, grams: $0.grams) }
+                let name = templateName.isEmpty ? meal.label : templateName
+                store.update { $0.mealTemplates.append(MealTemplate(name: name, items: items)) }
+            }
+            Button("Abbrechen", role: .cancel) {}
+        }
     }
 
-    private func copyYesterday(_ meal: Meal) {
+    private func copyYesterday() {
         let y = Calendar.current.addDays(-1, to: day)
         let items = store.entries(on: y).filter { $0.meal == meal }
         guard !items.isEmpty else { return }
         let stamp = entryDate(for: day)
-        store.update { d in
-            for e in items { d.entries.append(FoodEntry(date: stamp, meal: meal, food: e.food, grams: e.grams)) }
+        store.update { d in for e in items { d.entries.append(FoodEntry(date: stamp, meal: meal, food: e.food, grams: e.grams)) } }
+    }
+}
+
+/// Woraus sich das Kalorienziel zusammensetzt, dazu der gemessene Verbrauch
+struct TargetView: View {
+    @Environment(DataStore.self) private var store
+    @Environment(AppModel.self) private var model
+    let targets: NutritionTargets
+
+    var body: some View {
+        let t = targets
+        List {
+            Section {
+                line("Grundumsatz", "Mifflin-St Jeor aus Größe, Gewicht, Alter", Fmt.num(t.bmr))
+                line("Alltag und Bewegung", "Aktive Energie der Watch", "+" + Fmt.num(t.activity))
+                if t.plannedBonus > 0 { line("Geplanter Lauf", "Etwa 1 kcal pro kg und km", "+" + Fmt.num(t.plannedBonus)) }
+                if t.goalDelta != 0 { line("Ziel " + store.data.profile.goal.label, nil, (t.goalDelta > 0 ? "+" : "−") + Fmt.num(abs(t.goalDelta))) }
+                LabeledContent("Dein Ziel", value: Fmt.num(t.kcal) + " kcal").fontWeight(.semibold)
+            }
+            Section {
+                LabeledContent("Eiweiß", value: "\(Fmt.num(t.protein)) g")
+            } footer: {
+                Text("\(Fmt.num(store.data.profile.proteinPerKg, 1)) g pro kg Körpergewicht, einstellbar im Profil.")
+            }
+            Section {
+                if let e = model.energyBalance {
+                    LabeledContent("Aus Essen und Waage", value: "\(Fmt.num(e.expenditure)) kcal")
+                    LabeledContent("Unsicherheit", value: "± \(Fmt.num(e.margin)) kcal")
+                } else {
+                    Text("Trag drei Wochen lang dein Essen ein und wieg dich dreimal pro Woche. Dann rechnet die App deinen echten Verbrauch aus.")
+                        .foregroundStyle(Theme.muted)
+                }
+            } header: {
+                Text("Dein echter Verbrauch")
+            }
+        }
+        .listStyle(.insetGrouped)
+        .navigationTitle("Kalorienziel")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func line(_ t: String, _ sub: String?, _ v: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(t)
+                if let sub { Text(sub).font(.footnote).foregroundStyle(Theme.muted) }
+            }
+            Spacer()
+            Text(v).foregroundStyle(Theme.muted).monospacedDigit()
         }
     }
 }
@@ -273,54 +294,13 @@ struct MacroBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(name).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.8)
-            Bar(fraction: value / max(1, target), color: value > target * 1.1 ? Theme.warn : color, height: 6)
-            Text("\(Fmt.num(value)) / \(Fmt.num(target)) g").font(.caption.weight(.bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-struct WeekKcalChart: View {
-    @Environment(DataStore.self) private var store
-    let endDay: Date
-    let target: Double
-
-    var body: some View {
-        let cal = Calendar.current
-        let days: [Date] = (0..<7).map { cal.addDays($0 - 6, to: cal.startOfDay(for: endDay)) }
-        let values: [(Date, Double)] = days.map { d in (d, store.entries(on: d).reduce(0) { $0 + $1.kcal }) }
-        let logged = values.filter { $0.1 > 0 }
-        let avg = logged.isEmpty ? 0 : logged.reduce(0) { $0 + $1.1 } / Double(logged.count)
-        let avgProtein: Double = {
-            let p = days.map { d in store.entries(on: d).reduce(0) { $0 + $1.protein } }.filter { $0 > 0 }
-            return p.isEmpty ? 0 : p.reduce(0, +) / Double(p.count)
-        }()
-        return Card {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    StatInline(title: "Ø Kalorien", value: logged.isEmpty ? "–" : Fmt.num(avg) + " kcal")
-                    StatInline(title: "Ø Eiweiß", value: avgProtein > 0 ? Fmt.num(avgProtein) + " g" : "–")
-                    StatInline(title: "Getrackt", value: "\(logged.count) von 7 Tagen")
-                }
-                Chart {
-                    ForEach(values, id: \.0) { v in
-                        BarMark(x: .value("Tag", v.0, unit: .day), y: .value("kcal", v.1))
-                            .foregroundStyle(v.1 > target * 1.05 ? Theme.warn : Theme.accent)
-                            .cornerRadius(5)
-                    }
-                    RuleMark(y: .value("Ziel", target))
-                        .foregroundStyle(Theme.muted)
-                        .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
-                }
-                .chartXAxis {
-                    AxisMarks(values: .stride(by: .day)) { _ in
-                        AxisValueLabel(format: .dateTime.weekday(.narrow), centered: true)
-                    }
-                }
-                .chartYAxis { AxisMarks(position: .leading) }
-                .frame(height: 140)
+            HStack {
+                Text(name).font(.footnote)
+                Spacer()
+                Text("\(Fmt.num(value)) / \(Fmt.num(target)) g").font(.footnote).foregroundStyle(Theme.muted).monospacedDigit()
             }
+            .lineLimit(1).minimumScaleFactor(0.8)
+            Bar(fraction: value / max(1, target), color: color)
         }
     }
 }
@@ -480,7 +460,7 @@ struct AddFoodView: View {
                 Spacer()
                 if fav { Image(systemName: "star.fill").font(.caption).foregroundStyle(Theme.warn) }
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(Fmt.num(f.kcal)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text).monospacedDigit()
+                    Text(Fmt.num(f.kcal)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).monospacedDigit()
                     Text("kcal").font(.caption2).foregroundStyle(Theme.muted)
                 }
             }
@@ -568,17 +548,17 @@ struct AmountView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(food.name).font(.title3.weight(.heavy))
+                        Text(food.name).font(.title3.weight(.semibold))
                         if !food.brand.isEmpty { Text(food.brand).font(.subheadline).foregroundStyle(Theme.muted) }
                     }
                     HStack(alignment: .firstTextBaseline) {
                         TextField("Menge", value: $grams, format: .number.precision(.fractionLength(0...1)).locale(Fmt.de))
                             .keyboardType(.decimalPad)
                             .focused($focused)
-                            .font(.system(size: 44, weight: .heavy))
+                            .font(.system(size: 44, weight: .semibold))
                             .monospacedDigit()
                             .fixedSize()
-                        Text("g").font(.title2.weight(.bold)).foregroundStyle(Theme.muted)
+                        Text("g").font(.title2.weight(.semibold)).foregroundStyle(Theme.muted)
                         Spacer()
                         Stepper("", value: $grams, in: 0...5000, step: 5).labelsHidden()
                     }
@@ -636,7 +616,7 @@ struct AmountView: View {
 
     private func chip(_ t: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(t).font(.footnote.weight(.bold)).padding(.horizontal, 12).padding(.vertical, 8)
+            Text(t).font(.footnote.weight(.semibold)).padding(.horizontal, 12).padding(.vertical, 8)
                 .background(Theme.card2, in: Capsule())
         }
         .buttonStyle(.press)

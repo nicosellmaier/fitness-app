@@ -13,33 +13,25 @@ struct WaterCard: View {
     private var goal: Double { store.data.reminders.waterGoalMl }
 
     var body: some View {
-        HStack(spacing: 14) {
-            ZStack {
-                Ring(progress: ml / max(1, goal), color: Color(hex: 0x6FD3FF), lineWidth: 7)
-                Image(systemName: "drop.fill").font(.footnote.weight(.bold)).foregroundStyle(Color(hex: 0x6FD3FF))
-            }
-            .frame(width: 46, height: 46)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(Fmt.num(ml / 1000, 2)) von \(Fmt.num(goal / 1000, 1)) l").font(.subheadline.weight(.bold)).contentTransition(.numericText())
-                Text(ml >= goal ? "Ziel erreicht" : "Wasser heute").font(.caption).foregroundStyle(ml >= goal ? Theme.good : Theme.muted)
+        HStack(spacing: 12) {
+            IconTile(icon: "drop.fill", color: Theme.water)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(Fmt.num(ml / 1000, 2)) von \(Fmt.num(goal / 1000, 1)) l").font(.body.weight(.regular)).contentTransition(.numericText())
+                Bar(fraction: ml / max(1, goal), color: Theme.water, height: 5).frame(maxWidth: 130)
             }
             Spacer()
-            ForEach([250.0, 500.0], id: \.self) { amt in
-                Button { add(amt) } label: {
-                    Text("+\(Int(amt))").font(.caption.weight(.heavy)).padding(.horizontal, 10).padding(.vertical, 8)
-                        .background(Theme.card2, in: Capsule())
-                }
-                .buttonStyle(.press)
-            }
-            if ml > 0 {
-                Button { add(-250) } label: {
-                    Image(systemName: "minus").font(.caption.weight(.heavy)).frame(width: 30, height: 30).background(Theme.card2, in: Circle())
-                }
-                .buttonStyle(.press)
-            }
+            Button { add(-250) } label: { Image(systemName: "minus").frame(width: 38, height: 38).background(Theme.card2, in: Circle()) }
+                .disabled(ml <= 0).accessibilityLabel("250 Milliliter weniger")
+            Button { add(250) } label: { Image(systemName: "plus").frame(width: 38, height: 38).background(Theme.card2, in: Circle()) }
+                .accessibilityLabel("250 Milliliter mehr")
+                .contextMenu { ForEach([330.0, 500.0, 750.0], id: \.self) { a in Button("+\(Int(a)) ml") { add(a) } } }
         }
-        .padding(14)
-        .background(CardBackground(radius: 20))
+        .font(.body.weight(.semibold))
+        .buttonStyle(.press)
+        .foregroundStyle(Theme.text)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .rowLine(inset: 56)
         .sensoryFeedback(.increase, trigger: ml)
     }
 
@@ -72,40 +64,41 @@ struct WeightCard: View {
     private var logged: Double? { store.data.weightLog[key] ?? model.weights.last { Calendar.current.isDate($0.date, inSameDayAs: day) }?.value }
 
     var body: some View {
-        HStack(spacing: 14) {
-            Image(systemName: "scalemass.fill").font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                .frame(width: 44, height: 44).background(Theme.soft, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(logged.map { Fmt.num($0, 1) + " kg" } ?? "Gewicht").font(.subheadline.weight(.bold))
-                Text(logged == nil ? (model.weights.last.map { "Zuletzt \(Fmt.num($0.value, 1)) kg am \(Fmt.shortDay($0.date))" } ?? "Heute noch nicht gewogen") : trend)
-                    .font(.caption).foregroundStyle(Theme.muted).lineLimit(1)
+        Button {
+            value = logged ?? model.weights.last?.value ?? model.weightKg ?? store.data.profile.weightKg
+            editing = true
+        } label: {
+            HStack(spacing: 12) {
+                IconTile(icon: "scalemass.fill", color: Theme.body)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(logged.map { Fmt.num($0, 1) + " kg" } ?? "Gewicht eintragen").font(.body).foregroundStyle(Theme.text)
+                    Text(logged == nil ? (model.weights.last.map { "Zuletzt \(Fmt.num($0.value, 1)) kg" } ?? "Noch nie gewogen") : trend)
+                        .font(.footnote).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: logged == nil ? "plus" : "pencil").font(.body.weight(.semibold)).foregroundStyle(Theme.accent)
             }
-            Spacer()
-            NavigationLink { MetricDetailView(kind: .weight) } label: { Image(systemName: "chart.xyaxis.line").font(.subheadline.weight(.bold)).frame(width: 34, height: 34).background(Theme.card2, in: Circle()) }
-                .buttonStyle(.press)
-            Button {
-                value = logged ?? model.weights.last?.value ?? model.weightKg ?? store.data.profile.weightKg
-                editing = true
-            } label: { Image(systemName: logged == nil ? "plus" : "pencil").font(.subheadline.weight(.bold)).frame(width: 34, height: 34).background(Theme.accent, in: Circle()).foregroundStyle(Theme.bg) }
-                .buttonStyle(.press)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .rowLine(inset: 56)
+            .contentShape(Rectangle())
         }
-        .padding(14)
-        .background(CardBackground(radius: 20))
+        .buttonStyle(.press)
         .sheet(isPresented: $editing) { sheet }
     }
 
     private var trend: String {
         let w = model.weights
-        guard w.count >= 7, let last = w.last else { return "Wochenschnitt folgt nach 7 Messungen" }
+        guard w.count >= 7 else { return "Gewogen" }
         let week = w.suffix(7).map(\.value)
         let avg = week.reduce(0, +) / Double(week.count)
-        return "7-Tage-Schnitt \(Fmt.num(avg, 1)) kg · " + (last.value - avg >= 0 ? "+" : "−") + Fmt.num(abs(last.value - avg), 1)
+        return "Schnitt aus 7 Messungen \(Fmt.num(avg, 1)) kg"
     }
 
     private var sheet: some View {
         NavigationStack {
             VStack(spacing: 24) {
-                Text(Fmt.num(value, 1) + " kg").font(.system(size: 54, weight: .heavy)).contentTransition(.numericText())
+                Text(Fmt.num(value, 1) + " kg").font(.system(size: 54, weight: .semibold)).contentTransition(.numericText())
                 HStack(spacing: 10) {
                     ForEach([-1.0, -0.1, 0.1, 1.0], id: \.self) { d in
                         Button { withAnimation(.snappy) { value = (value + d * 10).rounded() / 10 } } label: {
@@ -167,22 +160,24 @@ struct NutritionHistoryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Picker("Zeitraum", selection: $range) {
-                    Text("30 T").tag(30); Text("90 T").tag(90)
+                    Text("30 Tage").tag(30); Text("90 Tage").tag(90)
                 }
                 .pickerStyle(.segmented)
-                HStack(spacing: 8) {
-                    StatTile(title: "Ø Kalorien", value: logged.isEmpty ? "–" : Fmt.num(avgK), unit: "kcal", note: "Ziel \(Fmt.num(target))")
-                    StatTile(title: "Ø Eiweiß", value: logged.isEmpty ? "–" : Fmt.num(avgP), unit: "g")
-                    StatTile(title: "Getrackt", value: "\(logged.count)", unit: "/\(range)")
+                Card {
+                    HStack {
+                        StatInline(title: "Schnitt", value: logged.isEmpty ? "–" : Fmt.num(avgK) + " kcal")
+                        StatInline(title: "Eiweiß", value: logged.isEmpty ? "–" : Fmt.num(avgP) + " g")
+                        StatInline(title: "Eingetragen", value: "\(logged.count) Tage")
+                    }
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Kalorien pro Tag").font(.headline)
+                        Text("Kalorien pro Tag").font(.subheadline.weight(.semibold))
                         Chart {
                             ForEach(rows, id: \.0) { r in
                                 if r.1.kcal > 0 {
                                     BarMark(x: .value("Tag", r.0, unit: .day), y: .value("kcal", r.1.kcal))
-                                        .foregroundStyle(r.1.kcal > target * 1.05 ? Theme.warn : Theme.accent).cornerRadius(2)
+                                        .foregroundStyle(Theme.food).cornerRadius(2)
                                 }
                             }
                             RuleMark(y: .value("Ziel", target)).foregroundStyle(Theme.muted).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
@@ -193,7 +188,7 @@ struct NutritionHistoryView: View {
                 }
                 Card {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Makros im Schnitt").font(.headline)
+                        Text("Woher die Energie kommt").font(.subheadline.weight(.semibold))
                         if logged.isEmpty {
                             Text("Noch nichts eingetragen.").font(.footnote).foregroundStyle(Theme.soft)
                         } else {
@@ -201,37 +196,18 @@ struct NutritionHistoryView: View {
                             let tot = max(1, p + c + f)
                             GeometryReader { geo in
                                 HStack(spacing: 2) {
-                                    Rectangle().fill(Theme.good).frame(width: geo.size.width * p / tot)
-                                    Rectangle().fill(Theme.accent).frame(width: geo.size.width * c / tot)
-                                    Rectangle().fill(Theme.warn).frame(width: geo.size.width * f / tot)
+                                    Rectangle().fill(Theme.load).frame(width: geo.size.width * p / tot)
+                                    Rectangle().fill(Theme.food).frame(width: geo.size.width * c / tot)
+                                    Rectangle().fill(Theme.body).frame(width: geo.size.width * f / tot)
                                 }
                                 .clipShape(Capsule())
                             }
                             .frame(height: 12)
                             HStack {
-                                legend("Eiweiß \(Int(p / tot * 100)) %", Theme.good)
-                                legend("Kohlenhydrate \(Int(c / tot * 100)) %", Theme.accent)
-                                legend("Fett \(Int(f / tot * 100)) %", Theme.warn)
+                                legend("Eiweiß \(Int(p / tot * 100)) %", Theme.load)
+                                legend("Kohlenhydrate \(Int(c / tot * 100)) %", Theme.food)
+                                legend("Fett \(Int(f / tot * 100)) %", Theme.body)
                             }
-                        }
-                    }
-                }
-                if model.weights.count >= 2 {
-                    Card {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack {
-                                Text("Gewicht").font(.headline)
-                                Spacer()
-                                NavigationLink { MetricDetailView(kind: .weight) } label: { HStack(spacing: 4) { Text("Details").font(.caption.weight(.bold)); Chevron() } }
-                                    .buttonStyle(.press)
-                            }
-                            let w = model.weights.filter { $0.date >= days.first! }
-                            Chart(w) { p in
-                                LineMark(x: .value("Tag", p.date), y: .value("kg", p.value)).foregroundStyle(Theme.soft).interpolationMethod(.catmullRom)
-                                PointMark(x: .value("Tag", p.date), y: .value("kg", p.value)).foregroundStyle(Theme.soft).symbolSize(14)
-                            }
-                            .chartYScale(domain: .automatic(includesZero: false))
-                            .frame(height: 120)
                         }
                     }
                 }
@@ -325,7 +301,7 @@ struct RecipeListView: View {
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 0) {
-                            Text(Fmt.num(r.totalKcal / max(1, r.portions))).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text)
+                            Text(Fmt.num(r.totalKcal / max(1, r.portions))).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                             Text("kcal/Portion").font(.caption2).foregroundStyle(Theme.muted)
                         }
                         if onPick != nil { Chevron() }
@@ -463,7 +439,7 @@ struct FoodPicker: View {
             HStack {
                 Text(f.title).font(.subheadline).foregroundStyle(Theme.text).lineLimit(1)
                 Spacer()
-                Text("\(Fmt.num(f.kcal)) kcal").font(.caption.weight(.bold)).foregroundStyle(Theme.muted)
+                Text("\(Fmt.num(f.kcal)) kcal").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -497,7 +473,7 @@ struct MealTemplatesView: View {
                             }
                             Spacer()
                             VStack(alignment: .trailing, spacing: 0) {
-                                Text(Fmt.num(t.kcal)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.text)
+                                Text(Fmt.num(t.kcal)).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                                 Text("E \(Fmt.num(t.protein)) g").font(.caption2).foregroundStyle(Theme.muted)
                             }
                         }

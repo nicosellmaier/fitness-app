@@ -29,7 +29,6 @@ targets:
         LSRequiresIPhoneOS: true
         UILaunchScreen:
           UIColorName: ""
-        UIUserInterfaceStyle: Dark
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
         ITSAppUsesNonExemptEncryption: false
@@ -83,8 +82,22 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: ""
+  FormTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: FormTests
+    dependencies:
+      - target: Form
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: de.nicosellmaier.form.tests
+        GENERATE_INFOPLIST_FILE: YES
 schemes:
   Form:
     build:
       targets:
         Form: all
+    test:
+      targets:
+        - FormTests

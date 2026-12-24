@@ -57,7 +57,7 @@ enum DemoSeed {
             let b = FoodDB.basics
             func food(_ id: String) -> FoodItem { b.first { $0.id == id } ?? b[0] }
             var list: [FoodEntry] = []
-            for back in 0..<7 {
+            for back in 0..<32 {
                 let day = cal.addDays(-back, to: today)
                 func at(_ h: Int) -> Date { cal.date(bySettingHour: h, minute: 0, second: 0, of: day) ?? day }
                 let f = 1 + Double((back * 37) % 5 - 2) * 0.06

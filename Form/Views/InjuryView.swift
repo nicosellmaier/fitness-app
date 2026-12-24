@@ -10,8 +10,6 @@ struct InjuryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Sag der App, was los ist. Training und Plan bauen sich automatisch drumherum.")
-                    .font(.subheadline).foregroundStyle(Theme.soft).padding(.horizontal, 4)
                 Picker("Art", selection: $mode) {
                     Text("Verletzung").tag(0)
                     Text("Krankheit").tag(1)
@@ -27,7 +25,8 @@ struct InjuryView: View {
             .padding(.bottom, 30)
         }
         .screenBackground()
-        .navigationTitle("Nicht fit?")
+        .navigationTitle("Verletzung und Krankheit")
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear { if store.data.illness?.active == true && store.data.injuries.allSatisfy({ !$0.active }) { mode = 1 } }
     }
 
@@ -50,7 +49,7 @@ struct InjuryView: View {
                     if let r = MobilityRoutine.recommended(for: inj.region) {
                         NavigationLink { MobilityPlayerView(routine: r) } label: {
                             Label("Reha-Routine: \(r.name), \(r.minutes) min", systemImage: "figure.cooldown")
-                                .font(.subheadline.weight(.bold)).foregroundStyle(Theme.good)
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.good)
                                 .frame(maxWidth: .infinity).padding(.vertical, 11)
                                 .background(Theme.good.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                         }
@@ -62,7 +61,7 @@ struct InjuryView: View {
                         }
                         refresh()
                     } label: {
-                        Text("Wieder fit").font(.subheadline.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 11)
+                        Text("Wieder fit").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 11)
                             .background(Theme.card2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                 }
@@ -80,12 +79,12 @@ struct InjuryView: View {
         }
         Card {
             VStack(alignment: .leading, spacing: 10) {
-                Text("WIE SCHLIMM?").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
+                Text("Wie schlimm?").font(.subheadline.weight(.semibold))
                 HStack(spacing: 6) {
                     ForEach(1...3, id: \.self) { lvl in
                         let label = ["Ziept leicht", "Schmerz bei Last", "Auch in Ruhe"][lvl - 1]
                         Button { draft.severity = lvl } label: {
-                            Text(label).font(.footnote.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 10)
+                            Text(label).font(.footnote.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 10)
                                 .background(draft.severity == lvl ? Theme.warn.opacity(0.2) : Theme.card2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(draft.severity == lvl ? Theme.warn : .clear, lineWidth: 1.5))
                                 .foregroundStyle(draft.severity == lvl ? Theme.warn : Theme.text)
@@ -107,10 +106,8 @@ struct InjuryView: View {
             store.update { $0.injuries.append(i) }
             draft = Injury(region: .knee)
             refresh()
-        } label: {
-            Text("Verletzung eintragen und Plan anpassen").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 15)
-                .background(Theme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.bg)
-        }
+        } label: { Text("Eintragen und Plan anpassen") }
+            .buttonStyle(.main)
     }
 
     /// Vorschau: was würde sich ändern
@@ -123,9 +120,9 @@ struct InjuryView: View {
             Card {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("Wird rausgenommen").font(.subheadline.weight(.bold))
+                        Text("Wird rausgenommen").font(.subheadline.weight(.semibold))
                         Spacer()
-                        Text("\(unique.count) Übungen").font(.footnote.weight(.heavy)).foregroundStyle(Theme.bad)
+                        Text("\(unique.count) Übungen").font(.footnote.weight(.semibold)).foregroundStyle(Theme.bad)
                     }
                     if unique.isEmpty {
                         Text("Keine deiner Übungen belastet diesen Bereich.").font(.footnote).foregroundStyle(Theme.soft)
@@ -142,7 +139,7 @@ struct InjuryView: View {
             }
             Card {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Was weiterläuft").font(.subheadline.weight(.bold))
+                    Text("Was weiterläuft").font(.subheadline.weight(.semibold))
                     effectLine(ok: r.runAllowed && !r.runEasyOnly, text: runningText(r))
                     effectLine(ok: true, text: "Krafttraining für alle anderen Bereiche")
                     if draft.region == .shoulder {
@@ -197,10 +194,8 @@ struct InjuryView: View {
                     Button {
                         store.update { $0.illness?.resolved = .now }
                         refresh()
-                    } label: {
-                        Text("Gesund melden").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous)).foregroundStyle(Theme.bg)
-                    }
+                    } label: { Text("Gesund melden") }
+                        .buttonStyle(.main)
                 }
             }
             Hint(icon: "arrow.up.right", title: "Danach: sanfter Wiedereinstieg",
@@ -210,15 +205,13 @@ struct InjuryView: View {
             Card {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Krankheitsmodus").font(.headline)
-                    Text("Harte Einheiten werden pausiert, der Plan verschiebt sich und Erinnerungen bleiben stumm. Faustregel: Symptome nur über dem Hals, dann locker möglich. Fieber oder Gliederschmerzen, dann Pause.")
+                    Text("Der Plan pausiert harte Einheiten. Faustregel: Symptome nur über dem Hals, dann ist locker möglich. Bei Fieber oder Gliederschmerzen Pause.")
                         .font(.footnote).foregroundStyle(Theme.soft)
                     Button {
                         store.update { $0.illness = Illness(start: .now, aboveNeckOnly: true, fever: false) }
                         refresh()
-                    } label: {
-                        Text("Ich bin krank").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                            .background(Theme.bad.opacity(0.85), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).foregroundStyle(Theme.bg)
-                    }
+                    } label: { Text("Ich bin krank") }
+                        .buttonStyle(.main)
                 }
             }
             if let last = store.data.illness, let res = last.resolved {
@@ -276,8 +269,8 @@ struct BodyPicker: View {
             }
             .frame(width: 120, height: 220)
             VStack(alignment: .leading, spacing: 6) {
-                Text("BEREICH").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
-                Text(selected.label).font(.title3.weight(.heavy))
+                Text("Bereich").font(.footnote).foregroundStyle(Theme.muted)
+                Text(selected.label).font(.title3.weight(.semibold))
                 FlowChips(selected: $selected)
             }
         }
@@ -293,7 +286,7 @@ struct FlowChips: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 6)], alignment: .leading, spacing: 6) {
             ForEach(BodyRegion.allCases) { r in
                 Button { selected = r } label: {
-                    Text(r.label).font(.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(r.label).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
                         .padding(.horizontal, 8).padding(.vertical, 7).frame(maxWidth: .infinity)
                         .background(r == selected ? Theme.bad.opacity(0.18) : Theme.card2, in: Capsule())
                         .overlay(Capsule().stroke(r == selected ? Theme.bad : .clear, lineWidth: 1.2))

@@ -1,58 +1,6 @@
 import SwiftUI
 import Charts
 
-// MARK: Gesundheitsmonitor
-
-struct HealthMonitorCard: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        let vitals = model.vitals
-        let outside = vitals.filter(\.outside)
-        VStack(alignment: .leading, spacing: 10) {
-            if outside.count >= 2 {
-                NavigationLink { InjuryView() } label: {
-                    Hint(icon: "exclamationmark.triangle.fill", title: "\(outside.count) Werte außerhalb deines Bereichs",
-                         text: "\(outside.map(\.name).joined(separator: ", ")). Das passiert oft vor einem Infekt, nach Alkohol oder bei Schlafmangel. Heute lieber locker. Fühlst du dich krank, tippe hier für den Krankheitsmodus.",
-                         color: Theme.warn)
-                }
-                .buttonStyle(.press)
-            }
-            Card {
-                VStack(spacing: 0) {
-                    HStack {
-                        Text("Gesundheitsmonitor").font(.headline)
-                        Spacer()
-                        Text(vitals.isEmpty ? "–" : outside.isEmpty ? "Alles im Bereich" : "\(outside.count) auffällig")
-                            .font(.caption.weight(.bold)).foregroundStyle(outside.isEmpty ? Theme.good : Theme.warn)
-                    }
-                    .padding(.bottom, 6)
-                    if vitals.isEmpty {
-                        Text("Nach einer Nacht mit der Watch erscheinen hier deine Nachtwerte.").font(.footnote).foregroundStyle(Theme.soft)
-                    }
-                    ForEach(vitals) { v in
-                        NavigationLink { if let k = v.kind { MetricDetailView(kind: k) } } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: v.icon).font(.footnote.weight(.bold)).foregroundStyle(v.outside ? Theme.warn : Theme.good).frame(width: 22)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(v.name).font(.subheadline.weight(.semibold))
-                                Text("Dein Bereich: " + v.range).font(.caption).foregroundStyle(Theme.muted)
-                            }
-                            Spacer()
-                            Text(v.value).font(.subheadline.weight(.heavy)).foregroundStyle(v.outside ? Theme.warn : Theme.text)
-                            Chevron()
-                        }
-                        .padding(.vertical, 8)
-                        }
-                        .buttonStyle(.press)
-                        if v.id != vitals.last?.id { Divider().overlay(Theme.line) }
-                    }
-                }
-            }
-        }
-    }
-}
-
 // MARK: HRV-Trend
 
 struct HRVTrendCard: View {
@@ -70,11 +18,10 @@ struct HRVTrendCard: View {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("HRV-TREND · 7 TAGE").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
-                            Text("\(Fmt.num(t.rolling7)) ms").font(.title2.weight(.heavy))
+                            Text("HRV-Trend, 7 Tage").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.heart)
+                            BigValue(value: Fmt.num(t.rolling7), unit: "ms", size: 28)
                         }
                         Spacer()
-                        Badge(text: t.label.uppercased(), color: t.color)
                         Chevron()
                     }
                     Chart {
@@ -87,24 +34,22 @@ struct HRVTrendCard: View {
                         }
                         ForEach(t.series.filter { $0.rolling != nil }, id: \.date) { p in
                             LineMark(x: .value("Tag", p.date), y: .value("Schnitt", p.rolling ?? 0))
-                                .foregroundStyle(Theme.accent).lineStyle(StrokeStyle(lineWidth: 2.5)).interpolationMethod(.catmullRom)
+                                .foregroundStyle(Theme.heart).lineStyle(StrokeStyle(lineWidth: 2)).interpolationMethod(.monotone)
                         }
                     }
                     .chartYScale(domain: .automatic(includesZero: false))
                     .frame(height: 130)
-                    Text(explanation(t)).font(.caption).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                    Text(explanation(t)).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.leading)
                 }
             }
     }
 
     private func explanation(_ t: HRVTrend) -> String {
-        let src = t.usesRMSSD ? "RMSSD aus den Schlag-zu-Schlag-Daten der Nacht" : "Apples SDNN"
-        let base = "Grüne Fläche: dein Normalbereich der letzten 60 Tage. Linie: 7-Tage-Schnitt (\(src)). Schwankung diese Woche \(Fmt.num(t.cv7))%."
         switch t.state {
-        case .below: return base + " Liegt der Schnitt darunter, plant die App bis zur Rückkehr in den Bereich keine harten Einheiten."
-        case .within: return base + " Im Bereich darf hart trainiert werden."
-        case .above: return base + " Über dem Bereich ist meist gut, kann bei sehr hohem Umfang aber auch Ermüdung zeigen."
+        case .below: return "Unter deinem Normalbereich (grün). Bis er zurück ist, plant die App nichts Hartes."
+        case .within: return "Im Normalbereich (grün). Harte Einheiten sind in Ordnung."
+        case .above: return "Über deinem Normalbereich (grün). Meist ein gutes Zeichen."
         }
     }
 }
@@ -118,64 +63,81 @@ struct StrainDetailView: View {
         let today = model.strainBreakdownToday
         let target = Analytics.strainTarget(model.recoveryToday)
         let cal = Calendar.current
-        let week: [(Date, Double)] = (0..<14).reversed().map { i in
+        let days: [Point] = (0..<14).reversed().map { i in
             let d = cal.addDays(-i, to: cal.startOfDay(for: .now))
-            return (d, model.strain(on: d).score)
+            return Point(date: d, value: model.strain(on: d).score)
         }
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(spacing: 14) {
                     ZStack {
-                        Ring(progress: today.score / 21, color: Theme.warn, lineWidth: 13)
+                        Ring(progress: today.score / 21, color: Theme.load, lineWidth: 16)
                         VStack(spacing: 0) {
-                            Text(Fmt.num(today.score, 1)).font(.system(size: 34, weight: .heavy))
-                            Text("von 21").font(.caption.weight(.semibold)).foregroundStyle(Theme.muted)
+                            Text(Fmt.num(today.score, 1)).font(.system(size: 46, weight: .semibold, design: .rounded))
+                            Text("von 21").font(.footnote).foregroundStyle(Theme.muted)
                         }
                     }
-                    .frame(width: 124, height: 124)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Ziel heute \(Int(target.lowerBound))–\(Int(target.upperBound))").font(.headline).foregroundStyle(Theme.warn)
-                        Text(advice(today.score, target)).font(.footnote).foregroundStyle(Theme.soft)
+                    .frame(width: 168, height: 168)
+                    Text("Ziel heute \(Int(target.lowerBound)) bis \(Int(target.upperBound))").font(.title3.weight(.semibold))
+                    Text(advice(today.score, target)).font(.subheadline).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 8)
+                Card {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Woher sie kommt").font(.subheadline.weight(.semibold))
+                        share("Herz-Kreislauf", today.cardio, today.total)
+                        share("Muskeln", today.muscular, today.total)
                     }
                 }
-                .padding(18)
-                .background(CardBackground(radius: 26))
-
-                HStack(spacing: 8) {
-                    StatTile(title: "Herz-Kreislauf", value: Fmt.num(today.cardio), unit: "TRIMP")
-                    StatTile(title: "Muskulär", value: Fmt.num(today.muscular), unit: "TRIMP")
-                }
-
-                SectionHeader("Letzte 14 Tage")
                 Card {
-                    Chart(week, id: \.0) { p in
-                        BarMark(x: .value("Tag", p.0, unit: .day), y: .value("Belastung", p.1))
-                            .foregroundStyle(p.1 >= 14 ? Theme.bad : p.1 >= 10 ? Theme.warn : Theme.accent)
-                            .cornerRadius(4)
-                    }
-                    .chartYScale(domain: 0...21)
-                    .frame(height: 150)
-                }
-
-                Card {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("So wird gerechnet").font(.subheadline.weight(.bold))
-                        Text("Jede Minute mit einem Puls über 30 % deiner Herzfrequenzreserve zählt nach Banisters TRIMP, harte Minuten exponentiell stärker. Krafttraining kommt aus deinem Satz-Log dazu: eine für dich typische Einheit zählt 40 Punkte, mehr Volumen entsprechend mehr. Die Summe wird auf die Skala 0 bis 21 gebracht, die nach oben immer schwerer zu füllen ist.")
-                            .font(.caption).foregroundStyle(Theme.soft)
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Letzte 14 Tage").font(.subheadline.weight(.semibold))
+                        Chart(days) { p in
+                            BarMark(x: .value("Tag", p.date, unit: .day), y: .value("Belastung", p.value), width: .ratio(0.6))
+                                .foregroundStyle(cal.isDateInToday(p.date) ? Theme.load : Theme.load.opacity(0.4))
+                                .cornerRadius(3)
+                        }
+                        .chartYScale(domain: 0...21)
+                        .chartYAxis { AxisMarks(position: .trailing, values: [0, 7, 14, 21]) }
+                        .chartXAxis { AxisMarks(values: .stride(by: .day, count: 3)) { _ in AxisValueLabel(format: .dateTime.day().month(.defaultDigits).locale(Fmt.de)) } }
+                        .frame(height: 160)
                     }
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 30)
+            .padding(.vertical, 8)
         }
         .screenBackground()
         .navigationTitle("Belastung")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                InfoButton(title: "Belastung", text: """
+                Jede Minute mit einem Puls über 30 % deiner Herzfrequenzreserve zählt. Harte Minuten zählen exponentiell stärker als lockere (Banister-TRIMP).
+
+                Krafttraining kommt aus deinem Satz-Log dazu. Eine für dich typische Einheit zählt 40 Punkte, mehr Volumen entsprechend mehr.
+
+                Die Summe landet auf einer Skala von 0 bis 21, die nach oben immer schwerer zu füllen ist.
+                """)
+            }
+        }
+    }
+
+    private func share(_ title: String, _ v: Double, _ total: Double) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(title).font(.subheadline)
+                Spacer()
+                Text(total > 0 ? "\(Fmt.num(v / total * 100)) %" : "–").font(.subheadline.weight(.semibold)).monospacedDigit()
+            }
+            Bar(fraction: total > 0 ? v / total : 0, color: Theme.load)
+        }
     }
 
     private func advice(_ s: Double, _ t: ClosedRange<Double>) -> String {
-        if s < t.lowerBound { return "Noch \(Fmt.num(t.lowerBound - s, 1)) bis zum Zielbereich. Deine Erholung lässt das heute zu." }
-        if s <= t.upperBound { return "Im Zielbereich. Mehr bringt heute wenig zusätzlichen Reiz, kostet aber Erholung." }
-        return "Über dem Zielbereich. Plane heute Nacht etwas mehr Schlaf ein, der Bedarf steigt schon automatisch."
+        if s < t.lowerBound { return "Noch \(Fmt.num(t.lowerBound - s, 1)) bis zum Ziel. Deine Erholung lässt das zu." }
+        if s <= t.upperBound { return "Im Zielbereich. Mehr bringt heute wenig, kostet aber Erholung." }
+        return "Über dem Ziel. Plane heute Nacht mehr Schlaf ein."
     }
 }

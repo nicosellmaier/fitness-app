@@ -1,52 +1,6 @@
 import SwiftUI
 import Charts
 
-// MARK: Karte auf "Heute"
-
-struct TonightCard: View {
-    @Environment(AppModel.self) private var model
-    @State private var alarmText: String?
-    @State private var setting = false
-
-    var body: some View {
-        if let p = model.sleepPlan {
-            VStack(alignment: .leading, spacing: 12) {
-                NavigationLink { SleepPlanView() } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text("HEUTE NACHT").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
-                            Spacer()
-                            Text("Tagesplan").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        HStack(alignment: .bottom, spacing: 0) {
-                            TimeBlock(title: "Ins Bett", time: p.bedtime, icon: "moon.fill", color: Theme.sleep)
-                            Spacer()
-                            VStack(spacing: 2) {
-                                Text(Fmt.hm(p.planned) + " h").font(.subheadline.weight(.heavy))
-                                Rectangle().fill(Theme.line).frame(width: 60, height: 1)
-                                Text("Schlaf").font(.caption2).foregroundStyle(Theme.muted)
-                            }
-                            .padding(.bottom, 8)
-                            Spacer()
-                            TimeBlock(title: "Wecker", time: p.wake, icon: "alarm.fill", color: Theme.accent, trailing: true)
-                        }
-                        Text(p.sourceText).font(.caption).foregroundStyle(Theme.soft)
-                        if let r = p.reasons.first(where: { !$0.hasPrefix(p.sourceText) }), !r.isEmpty {
-                            Text(r).font(.caption).foregroundStyle(p.clampedEarly ? Theme.warn : Theme.soft).fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.press)
-                AlarmButtonRow(plan: p)
-            }
-            .padding(16)
-            .background(CardBackground(radius: 22))
-        }
-    }
-}
-
 struct TimeBlock: View {
     let title: String
     let time: Date
@@ -56,8 +10,8 @@ struct TimeBlock: View {
 
     var body: some View {
         VStack(alignment: trailing ? .trailing : .leading, spacing: 2) {
-            Label(title, systemImage: icon).font(.caption.weight(.bold)).foregroundStyle(color)
-            Text(Fmt.time(time)).font(.system(size: 34, weight: .heavy)).monospacedDigit()
+            Label(title, systemImage: icon).font(.caption.weight(.semibold)).foregroundStyle(color)
+            Text(Fmt.time(time)).font(.system(size: 34, weight: .semibold)).monospacedDigit()
         }
     }
 }
@@ -91,9 +45,9 @@ struct AlarmButtonRow: View {
             } label: {
                 Label(isSet ? "Wecker gestellt · \(Fmt.time(plan.wake))" : "Wecker auf \(Fmt.time(plan.wake)) stellen",
                       systemImage: isSet ? "checkmark.circle.fill" : "alarm")
-                    .font(.subheadline.weight(.bold)).frame(maxWidth: .infinity).padding(.vertical, 12)
+                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 12)
                     .background(isSet ? Theme.card2 : Theme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .foregroundStyle(isSet ? Theme.text : Theme.bg)
+                    .foregroundStyle(isSet ? Theme.text : Theme.onAccent)
             }
             .disabled(busy)
             if let n = note { Text(n).font(.caption).foregroundStyle(Theme.soft) }
@@ -114,99 +68,87 @@ struct SleepPlanView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 16) {
                 if let p = model.sleepPlan {
                     hero(p)
-                    if true {
-                        Card {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("So kommt der Plan zustande").font(.subheadline.weight(.bold))
-                                reasonRow("calendar", p.sourceText)
-                                reasonRow("bed.double", "Bedarf \(Fmt.hm(p.need)) h, dazu \(Fmt.num(p.extra / 60)) min zum Einschlafen und für Wachphasen (dein Schnitt)")
-                                reasonRow("moon.stars", "Schlaffenster deiner inneren Uhr: \(Fmt.time(p.sleepGate.lowerBound))–\(Fmt.time(p.sleepGate.upperBound))")
-                                ForEach(p.reasons, id: \.self) { r in reasonRow("info.circle", r) }
-                            }
+                    Card {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text("Deine Energie heute").font(.subheadline.weight(.semibold))
+                            EnergyCard()
                         }
                     }
-                    SectionHeader("Deine Energie heute")
-                    EnergyCard()
                     SectionHeader("Dein Tag")
                     PlanTimeline(steps: model.planSteps)
                 } else {
-                    Card {
-                        Text("Nach ein paar Nächten mit der Watch kennt die App deine gewohnten Zeiten und plant deine Nächte.")
-                            .font(.footnote).foregroundStyle(Theme.soft)
+                    ContentUnavailableView("Noch kein Plan", systemImage: "alarm", description: Text("Nach ein paar Nächten mit der Watch kennt die App deine Zeiten."))
+                }
+                RowGroup {
+                    NavigationLink { DebtView() } label: {
+                        ListRow(icon: "hourglass", color: Theme.sleep, title: "Schlafschuld", value: "\(Fmt.num(model.sleepDebt.hours, 1)) h", valueColor: model.sleepDebt.color)
+                    }
+                    if let c = model.chronotype {
+                        ListRow(icon: "sunrise.fill", color: Theme.food, title: "Chronotyp", subtitle: c.text, value: c.label, chevron: false)
+                    }
+                    NavigationLink { SleepPrefsView() } label: {
+                        ListRow(icon: "gearshape.fill", color: Color(uiColor: .systemGray), title: "Weckzeiten und Kalender")
                     }
                 }
-                SectionHeader("Schlafschuld", trailing: "14 Nächte")
-                DebtCard()
-                if let c = model.chronotype {
-                    SectionHeader("Chronotyp")
-                    Card {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text(c.label).font(.headline)
-                                Spacer()
-                                Text("Schlafmitte \(Int(c.msfsc) / 60):" + String(format: "%02d", Int(c.msfsc) % 60)).font(.subheadline.weight(.bold)).foregroundStyle(Theme.sleep)
-                            }
-                            Text(c.text).font(.footnote).foregroundStyle(Theme.soft)
-                            Text("Mitte deines Schlafs an freien Tagen, korrigiert um nachgeholten Schlaf (Roenneberg).").font(.caption).foregroundStyle(Theme.muted)
-                        }
-                    }
-                }
-                NavigationLink { SleepPrefsView() } label: {
-                    Label("Weckzeiten, Kalender und Erinnerungen", systemImage: "slider.horizontal.3")
-                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity).padding(.vertical, 13)
-                        .background(CardBackground(radius: 14))
-                }
+                .buttonStyle(.press)
                 .padding(.top, 6)
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 30)
+            .padding(.vertical, 8)
         }
         .screenBackground()
         .navigationTitle("Schlafplan")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let p = model.sleepPlan {
+                ToolbarItem(placement: .topBarTrailing) { InfoButton(title: "So entsteht der Plan", text: why(p)) }
+            }
+        }
         .sheet(isPresented: $editWake) { WakeOverrideSheet() }
     }
 
+    private func why(_ p: SleepPlan) -> String {
+        var t = [p.sourceText,
+                 "Du brauchst \(Fmt.hm(p.need)) h Schlaf. Dazu kommen \(Fmt.num(p.extra / 60)) min zum Einschlafen und für kurze Wachphasen, das ist dein Schnitt.",
+                 "Das Schlaffenster deiner inneren Uhr liegt zwischen \(Fmt.time(p.sleepGate.lowerBound)) und \(Fmt.time(p.sleepGate.upperBound)). Davor schläfst du schlecht ein."]
+        t += p.reasons.filter { !$0.hasPrefix(p.sourceText) }
+        t.append("Die Energiekurve kommt aus dem Zwei-Prozess-Modell: innere Uhr plus Schlafdruck, angepasst an deine Aufwachzeit und Schlafschuld.")
+        return t.joined(separator: "\n\n")
+    }
+
     private func hero(_ p: SleepPlan) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .bottom) {
-                TimeBlock(title: "Ins Bett", time: p.bedtime, icon: "moon.fill", color: Theme.sleep)
+                TimeBlock(title: "Ins Bett", time: p.bedtime, icon: "bed.double.fill", color: Theme.sleep)
                 Spacer()
-                TimeBlock(title: "Wecker", time: p.wake, icon: "alarm.fill", color: Theme.accent, trailing: true)
+                VStack(spacing: 3) {
+                    Text(Fmt.hm(p.planned) + " h").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                    Image(systemName: "arrow.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.muted)
+                }
+                .padding(.bottom, 8)
+                Spacer()
+                TimeBlock(title: "Wecker", time: p.wake, icon: "alarm.fill", color: Theme.food, trailing: true)
             }
-            HStack(spacing: 8) {
-                mini("Geplant", Fmt.hm(p.planned) + " h")
-                mini("Bedarf", Fmt.hm(p.need) + " h")
-                mini("Runterfahren", Fmt.time(p.windDown))
+            if p.clampedEarly, let r = p.reasons.first(where: { !$0.hasPrefix(p.sourceText) }) {
+                Text(r).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
             AlarmButtonRow(plan: p)
-            Button { editWake = true } label: {
-                Text("Weckzeit für morgen ändern").font(.footnote.weight(.semibold)).frame(maxWidth: .infinity)
-            }
-            .foregroundStyle(Theme.soft)
+            Button("Weckzeit für morgen ändern") { editWake = true }.font(.subheadline).frame(maxWidth: .infinity)
         }
         .padding(18)
-        .background(CardBackground(radius: 26))
+        .background(CardBackground())
     }
+}
 
-    private func mini(_ t: String, _ v: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(t).font(.caption2.weight(.semibold)).foregroundStyle(Theme.muted)
-            Text(v).font(.subheadline.weight(.heavy))
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Theme.card2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-    }
-
-    private func reasonRow(_ icon: String, _ t: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: icon).font(.caption.weight(.bold)).foregroundStyle(Theme.sleep).frame(width: 18)
-            Text(t).font(.footnote).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
-        }
+struct DebtView: View {
+    var body: some View {
+        ScrollView { DebtCard().padding(16) }
+            .screenBackground()
+            .navigationTitle("Schlafschuld")
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -216,84 +158,79 @@ struct EnergyCard: View {
     var body: some View {
         let pts = model.energyToday
         let steps = model.planSteps.filter { ["Morgenhoch", "Nachmittagstief", "Abendhoch"].contains($0.title) }
-        Card {
-            if pts.isEmpty {
-                Text("Noch zu wenig Schlafdaten für deine Energiekurve.").font(.footnote).foregroundStyle(Theme.soft)
-            } else {
-                VStack(alignment: .leading, spacing: 10) {
-                    Chart {
-                        ForEach(steps) { s in
-                            RectangleMark(xStart: .value("von", s.time), xEnd: .value("bis", s.end ?? s.time), yStart: .value("u", 0), yEnd: .value("o", 100))
-                                .foregroundStyle(s.color.opacity(0.10))
-                        }
-                        ForEach(pts) { p in
-                            AreaMark(x: .value("Zeit", p.date), y: .value("Energie", p.level))
-                                .foregroundStyle(LinearGradient(colors: [Theme.accent.opacity(0.45), Theme.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                                .interpolationMethod(.catmullRom)
-                            LineMark(x: .value("Zeit", p.date), y: .value("Energie", p.level))
-                                .foregroundStyle(Theme.accent).lineStyle(StrokeStyle(lineWidth: 2.5)).interpolationMethod(.catmullRom)
-                        }
-                        if let first = pts.first?.date, let last = pts.last?.date, Date.now > first, Date.now < last {
-                            RuleMark(x: .value("Jetzt", Date.now)).foregroundStyle(Theme.text.opacity(0.6))
-                                .annotation(position: .top, alignment: .center) {
-                                    Text("Jetzt").font(.caption2.weight(.bold)).foregroundStyle(Theme.text)
-                                }
-                        }
+        if pts.isEmpty {
+            Text("Noch zu wenig Schlafdaten für deine Energiekurve.").font(.footnote).foregroundStyle(Theme.muted)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                Chart {
+                    ForEach(steps) { s in
+                        RectangleMark(xStart: .value("von", s.time), xEnd: .value("bis", s.end ?? s.time), yStart: .value("u", 0), yEnd: .value("o", 100))
+                            .foregroundStyle(s.color.opacity(0.10))
                     }
-                    .chartYScale(domain: 0...105)
-                    .chartYAxis(.hidden)
-                    .chartXAxis {
-                        AxisMarks(values: .stride(by: .hour, count: 3)) { _ in
-                            AxisGridLine().foregroundStyle(Theme.line)
-                            AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).locale(Fmt.de))
-                        }
+                    ForEach(pts) { p in
+                        LineMark(x: .value("Zeit", p.date), y: .value("Energie", p.level))
+                            .foregroundStyle(Theme.accent).lineStyle(StrokeStyle(lineWidth: 2.5, lineCap: .round)).interpolationMethod(.monotone)
                     }
-                    .frame(height: 170)
-                    HStack(spacing: 12) {
-                        ForEach(steps) { s in
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(s.title).font(.caption2.weight(.bold)).foregroundStyle(s.color)
-                                Text(Fmt.time(s.time) + "–" + Fmt.time(s.end ?? s.time)).font(.caption.weight(.semibold)).monospacedDigit()
+                    if let first = pts.first?.date, let last = pts.last?.date, Date.now > first, Date.now < last {
+                        RuleMark(x: .value("Jetzt", Date.now)).foregroundStyle(Theme.muted)
+                            .annotation(position: .top, alignment: .center) {
+                                Text("Jetzt").font(.caption).foregroundStyle(Theme.muted)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
                     }
-                    Text("Modell aus innerer Uhr und Schlafdruck (Zwei-Prozess-Modell), angepasst an deine Aufwachzeit, Schlafzeiten und Schlafschuld.")
-                        .font(.caption).foregroundStyle(Theme.muted)
+                }
+                .chartYScale(domain: 0...105)
+                .chartYAxis(.hidden)
+                .chartXAxis {
+                    AxisMarks(values: .stride(by: .hour, count: 4)) { _ in
+                        AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).locale(Fmt.de))
+                    }
+                }
+                .frame(height: 150)
+                HStack(spacing: 8) {
+                    ForEach(steps) { s in
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(s.title).font(.caption).foregroundStyle(s.color).lineLimit(1).minimumScaleFactor(0.8)
+                            Text(Fmt.time(s.time)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             }
         }
     }
 }
 
+/// Was heute noch kommt. Antippen zeigt die Begründung.
 struct PlanTimeline: View {
     let steps: [PlanStep]
+    @State private var open: Set<String> = []
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(Array(steps.enumerated()), id: \.element.id) { i, s in
-                let past = (s.end ?? s.time) < .now
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(spacing: 0) {
-                        Image(systemName: s.icon).font(.footnote.weight(.bold)).foregroundStyle(Theme.bg)
-                            .frame(width: 30, height: 30).background(s.color, in: Circle())
-                        if i < steps.count - 1 { Rectangle().fill(Theme.line).frame(width: 2).frame(maxHeight: .infinity) }
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack {
-                            Text(s.title).font(.subheadline.weight(.bold))
-                            Spacer()
-                            Text(Fmt.time(s.time) + (s.end.map { "–" + Fmt.time($0) } ?? "")).font(.footnote.weight(.heavy)).monospacedDigit()
+        let next = steps.filter { ($0.end ?? $0.time) >= .now }
+        RowGroup {
+            ForEach(next.isEmpty ? steps : next) { s in
+                Button {
+                    withAnimation(.snappy) { if open.contains(s.title) { open.remove(s.title) } else { open.insert(s.title) } }
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(Fmt.time(s.time)).font(.body).monospacedDigit().foregroundStyle(Theme.muted).frame(width: 52, alignment: .leading)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(s.title).font(.body).foregroundStyle(Theme.text).multilineTextAlignment(.leading)
+                            if open.contains(s.title) {
+                                Text(s.detail).font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                         }
-                        Text(s.detail).font(.caption).foregroundStyle(Theme.soft).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: s.icon).font(.footnote).foregroundStyle(s.color)
                     }
-                    .padding(.bottom, 14)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+                    .rowLine(inset: 80)
                 }
-                .opacity(past ? 0.45 : 1)
+                .buttonStyle(.press)
             }
         }
-        .padding(14)
-        .background(CardBackground(radius: 22))
     }
 }
 
@@ -305,8 +242,8 @@ struct DebtCard: View {
         Card {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text(Fmt.num(d.hours, 1) + " h").font(.title.weight(.heavy))
-                    Text(d.label).font(.subheadline.weight(.bold)).foregroundStyle(d.color)
+                    Text(Fmt.num(d.hours, 1) + " h").font(.title.weight(.semibold))
+                    Text(d.label).font(.subheadline.weight(.semibold)).foregroundStyle(d.color)
                     Spacer()
                     Text("Bedarf \(Fmt.hm(d.need)) h").font(.caption).foregroundStyle(Theme.muted)
                 }
@@ -320,8 +257,8 @@ struct DebtCard: View {
                 }
                 .chartYScale(domain: 0...max(10, (d.nights.map { $0.slept / 3600 }.max() ?? 9) + 0.5))
                 .frame(height: 120)
-                Text("Wie Rise: Summe aus Bedarf minus Schlaf der letzten 14 Nächte, neuere Nächte zählen mehr, Nächte mit mehr Schlaf zahlen zurück. Unter 5 h ist gut. Der Plan baut die Schuld in kleinen Schritten ab: früher ins Bett statt am Wochenende lang ausschlafen.")
-                    .font(.caption).foregroundStyle(Theme.muted)
+                Text("Summe aus Bedarf minus Schlaf der letzten 14 Nächte. Neuere Nächte zählen mehr, lange Nächte zahlen zurück. Unter 5 Stunden ist gut. Am besten baust du sie in kleinen Schritten ab: früher ins Bett statt am Wochenende lang ausschlafen.")
+                    .font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
@@ -385,6 +322,11 @@ struct SleepPrefsView: View {
 
     var body: some View {
         SwiftUI.Form {
+            Section {
+                Stepper("Grundbedarf: \(Fmt.num(model.sleepBaseHours, 2)) h", value: Binding(get: { model.sleepBaseHours }, set: { model.sleepBaseHours = $0 }), in: 6...10, step: 0.25)
+            } footer: {
+                Text("So viel schläfst du ohne Wecker nach ein paar freien Tagen. Meist 7 bis 9 Stunden.")
+            }
             Section {
                 Stepper("Vorlauf: \(prefs.prepMinutes) min", value: $prefs.prepMinutes, in: 15...180, step: 5)
             } header: {
@@ -466,7 +408,7 @@ struct SleepPrefsView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.bg.ignoresSafeArea())
-        .navigationTitle("Schlafplan")
+        .navigationTitle("Schlaf und Wecker")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             guard !loaded else { return }

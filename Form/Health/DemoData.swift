@@ -64,7 +64,9 @@ enum DemoData {
             let trend: Double = Double(89 - i) * 0.055
             let wd = cal.component(.weekday, from: day)
             let afterHard: Double = wd == 5 || wd == 1 ? -5 : 0    // Tag nach Intervallen bzw. langem Lauf
-            let hrv: Double = i == 0 ? 68 : 55 + trend + afterHard + rng.range(-8, 8)
+            // Mehr Schlaf, etwas mehr HRV: damit die Muster-Suche auch in den Beispieldaten etwas findet
+            let slept: Double = ((m.sleep?.asleep ?? 7.4 * 3600) / 3600 - 7.4) * 9
+            let hrv: Double = i == 0 ? 68 : 55 + trend + afterHard + slept + rng.range(-6, 6)
             m.hrv = hrv
             m.rmssd = hrv * 1.32 + rng.range(-3, 3)
             m.rhr = i == 0 ? 46 : 49.5 - trend * 0.06 - afterHard * 0.2 + rng.range(-1.8, 1.8)

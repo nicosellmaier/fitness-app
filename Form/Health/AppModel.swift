@@ -38,16 +38,22 @@ final class AppModel {
     var needsAccess = false
     var errorText: String?
 
+    /// Eigene Schlüsse der App, sortiert nach Dringlichkeit
+    var findings: [Finding] = []
+    var verdict: DayVerdict?
+    var energyBalance: FindingEngine.EnergyBalance?
+
     let health = HealthService()
 
-    // Einstellungen
+    // Einstellungen. Der Zähler sorgt dafür, dass Ansichten bei Änderungen neu zeichnen.
+    private var settingsVersion = 0
     var maxHR: Double {
-        get { let v = UserDefaults.standard.double(forKey: "maxHR"); return v > 0 ? v : 192 }
-        set { UserDefaults.standard.set(newValue, forKey: "maxHR") }
+        get { _ = settingsVersion; let v = UserDefaults.standard.double(forKey: "maxHR"); return v > 0 ? v : 192 }
+        set { UserDefaults.standard.set(newValue, forKey: "maxHR"); settingsVersion += 1 }
     }
     var sleepBaseHours: Double {
-        get { let v = UserDefaults.standard.double(forKey: "sleepBase"); return v > 0 ? v : 8 }
-        set { UserDefaults.standard.set(newValue, forKey: "sleepBase") }
+        get { _ = settingsVersion; let v = UserDefaults.standard.double(forKey: "sleepBase"); return v > 0 ? v : 8 }
+        set { UserDefaults.standard.set(newValue, forKey: "sleepBase"); settingsVersion += 1 }
     }
     var forceDemo: Bool {
         get { UserDefaults.standard.bool(forKey: "demo") }

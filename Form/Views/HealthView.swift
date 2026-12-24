@@ -1,6 +1,7 @@
 import SwiftUI
 import Charts
 
+/// Körper: jede Karte zeigt einen Bereich mit Zahl und Bild. Alles Weitere steckt dahinter.
 struct HealthView: View {
     @Environment(AppModel.self) private var model
     @Environment(DataStore.self) private var store
@@ -10,249 +11,272 @@ struct HealthView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if model.usingDemo { DemoBanner() }
-                    hero
-                    alerts
-                    SectionHeader("Bereiche")
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                        tile("Schlaf", "bed.double.fill", Theme.sleep,
-                             model.lastNight.map { Fmt.hm($0.asleep) + " h" } ?? "–",
-                             model.lastNight.map { "Score \(model.sleepScore($0))" } ?? "keine Daten") { SleepView() }
-                        tile("Schlafplan", "alarm.fill", Theme.sleep,
-                             model.sleepPlan.map { Fmt.time($0.bedtime) } ?? "–",
-                             model.sleepPlan.map { "Wecker \(Fmt.time($0.wake))" } ?? "ins Bett") { SleepPlanView() }
-                        tile("Vitalwerte", "waveform.path.ecg", Theme.good,
-                             model.today?.hrv.map { Fmt.num($0) + " ms" } ?? "–",
-                             outsideText) { VitalsView() }
-                        tile("Belastung", "flame.fill", Theme.warn,
-                             Fmt.num(model.strainToday, 1),
-                             "Ziel \(Int(Analytics.strainTarget(model.recoveryToday).lowerBound))–\(Int(Analytics.strainTarget(model.recoveryToday).upperBound))") { StrainDetailView() }
-                        tile("Stress", "brain.head.profile", Theme.warn,
-                             model.stressToday.map { Fmt.num($0.current ?? $0.average ?? 0, 1) } ?? "–",
-                             model.stressToday.map { StressDay.label($0.current ?? $0.average ?? 0) } ?? "keine Daten") { StressView() }
-                        tile("Form-Alter", "hourglass", Theme.accent,
-                             model.healthspan.map { Fmt.num($0.formAge, 1) } ?? "–",
-                             model.healthspan.map { $0.delta <= 0 ? "\(Fmt.num(abs($0.delta), 1)) J jünger" : "\(Fmt.num($0.delta, 1)) J älter" } ?? "Jahre") { HealthspanView() }
-                        if model.female {
-                            tile("Zyklus", "circle.dotted.circle", Color(hex: 0xFF8AB8),
-                                 model.cycle.map { "Tag \($0.day)" } ?? "–",
-                                 model.cycle?.phase.label ?? "keine Daten") { CycleView() }
-                        }
-                        tile("Gewicht", "scalemass.fill", Theme.soft,
-                             (model.weights.last?.value ?? model.weightKg).map { Fmt.num($0, 1) + " kg" } ?? "–",
-                             weightTrend) { MetricDetailView(kind: .weight) }
-                        tile("Journal", "book.closed.fill", Theme.sleep,
-                             "\(store.data.journal.count)", "Tage eingetragen") {
-                            JournalView(day: Calendar.current.addDays(-1, to: Calendar.current.startOfDay(for: .now)))
-                        }
-                        tile("Nicht fit?", store.restrictions.isEmpty ? "figure.walk" : "bandage.fill",
-                             store.restrictions.isEmpty ? Theme.good : Theme.bad,
-                             store.restrictions.isEmpty ? "Alles fit" : "\(store.restrictions.allReasons.count) aktiv",
-                             store.restrictions.isEmpty ? "Verletzung, Krankheit" : store.restrictions.allReasons.joined(separator: ", ")) { InjuryView() }
-                    }
-                    SectionHeader("Letzte Tage")
-                    recentDays
-                    SectionHeader("Alle Messwerte")
-                    AllMetricsCard()
+                    sleep
+                    vitals
+                    strain
+                    stress
+                    weight
+                    age
+                    more
                 }
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
-            .screenBackground(model.recoveryToday?.color ?? Theme.accent)
+            .screenBackground()
             .refreshable { await model.load() }
             .navigationTitle("Körper")
         }
     }
 
-    // MARK: Kopf
+    // MARK: Karten
 
-    @ViewBuilder private var hero: some View {
-        if let r = model.recoveryToday {
-            NavigationLink { DayDetailView(day: .now) } label: {
-                HStack(spacing: 16) {
-                    ZStack {
-                        Ring(progress: Double(r.score) / 100, color: r.color, lineWidth: 10)
-                        Text("\(r.score)").font(.system(size: 30, weight: .heavy)).contentTransition(.numericText())
-                    }
-                    .frame(width: 88, height: 88)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("ERHOLUNG HEUTE").font(.caption.weight(.heavy)).foregroundStyle(Theme.muted)
-                        Text(r.label).font(.headline).foregroundStyle(r.color)
-                        Text(r.text).font(.footnote).foregroundStyle(Theme.soft).multilineTextAlignment(.leading).lineLimit(2)
-                    }
-                    Spacer(minLength: 0)
-                    Chevron()
+    private var sleep: some View {
+        let nights = Array(model.nights.suffix(7))
+        let avg = Stats.mean(nights.map(\.asleep))
+        let need: Double = model.sleepBaseHours
+        return NavigationLink { SleepView() } label: {
+            AreaCard(icon: "bed.double.fill", title: "Schlaf", color: Theme.sleep,
+                     value: model.lastNight.map { Fmt.hm($0.asleep) } ?? "–", unit: "h", note: avg.map { "Schnitt \(Fmt.hm($0)) h" } ?? "Keine Nächte") {
+                Chart(nights) { n in
+                    BarMark(x: .value("Tag", n.wakeDay, unit: .day), y: .value("Stunden", n.asleep / 3600), width: .ratio(0.6))
+                        .foregroundStyle(n.asleep / 3600 >= need - 0.5 ? Theme.sleep : Theme.sleep.opacity(0.35))
+                        .cornerRadius(3)
                 }
-                .padding(18)
-                .background(CardBackground(radius: 24, tint: r.color))
+                .miniChart()
             }
-            .buttonStyle(.press)
-        }
-    }
-
-    /// Nur, wenn etwas auffällig ist
-    @ViewBuilder private var alerts: some View {
-        let outside = model.vitals.filter(\.outside)
-        if outside.count >= 2 {
-            NavigationLink { VitalsView() } label: {
-                Hint(icon: "exclamationmark.triangle.fill", title: "\(outside.count) Werte außerhalb deines Bereichs",
-                     text: outside.map(\.name).joined(separator: ", ") + ". Oft vor einem Infekt, nach Alkohol oder bei Schlafmangel. Heute lieber locker.",
-                     color: Theme.warn)
-            }
-            .buttonStyle(.press)
-        }
-        if let t = model.hrvTrend, t.state == .below {
-            NavigationLink { MetricDetailView(kind: .hrv) } label: {
-                Hint(icon: "waveform.path.ecg", title: "HRV-Trend unter deinem Bereich",
-                     text: "7-Tage-Schnitt \(Fmt.num(t.rolling7)) ms. Der Plan setzt harte Einheiten aus, bis er zurück ist.", color: Theme.warn)
-            }
-            .buttonStyle(.press)
-        }
-    }
-
-    private var outsideText: String {
-        let v = model.vitals
-        if v.isEmpty { return "keine Daten" }
-        let o = v.filter(\.outside).count
-        return o == 0 ? "alle im Bereich" : "\(o) auffällig"
-    }
-
-    private var weightTrend: String {
-        let w = model.weights
-        guard w.count >= 4, let last = w.last else { return "Verlauf" }
-        let from = Calendar.current.addDays(-30, to: last.date)
-        let old = w.filter { $0.date >= from }
-        guard old.count >= 2, let first = old.first else { return "Verlauf" }
-        let d = last.value - first.value
-        return (d >= 0 ? "+" : "−") + Fmt.num(abs(d), 1) + " kg in 30 T"
-    }
-
-    private func tile<D: View>(_ title: String, _ icon: String, _ color: Color, _ value: String, _ note: String,
-                               @ViewBuilder destination: @escaping () -> D) -> some View {
-        NavigationLink { destination() } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: icon).font(.subheadline.weight(.bold)).foregroundStyle(Theme.bg)
-                        .frame(width: 32, height: 32)
-                        .background(color, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    Spacer()
-                    Chevron()
-                }
-                Text(title).font(.subheadline.weight(.bold)).lineLimit(1)
-                Text(value).font(.title3.weight(.heavy)).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText())
-                Text(note).font(.caption2).foregroundStyle(Theme.muted).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(CardBackground(radius: 20))
         }
         .buttonStyle(.press)
     }
 
-    private var trendKinds: [MetricKind] {
-        [.hrv, .rhr, .sleep, .vo2, .steps, .exercise, .resp, .weight].filter { !model.points($0).isEmpty }
-    }
-
-    /// Die letzten 7 Tage, jeweils zum Aufklappen
-    private var recentDays: some View {
-        let cal = Calendar.current
-        let n = model.days.count
-        let idx = Array((max(0, n - 7)..<n).reversed())
-        return VStack(spacing: 0) {
-            ForEach(idx, id: \.self) { i in
-                let d = model.days[i]
-                let r = i == n - 1 ? model.recoveryToday : model.recovery(at: i)
-                NavigationLink { DayDetailView(day: d.day) } label: {
-                    HStack(spacing: 12) {
-                        ZStack {
-                            Ring(progress: Double(r?.score ?? 0) / 100, color: r?.color ?? Theme.muted, lineWidth: 4)
-                            Text(r.map { "\($0.score)" } ?? "–").font(.caption.weight(.heavy))
-                        }
-                        .frame(width: 38, height: 38)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(cal.isDateInToday(d.day) ? "Heute" : cal.isDateInYesterday(d.day) ? "Gestern" : Fmt.shortDay(d.day))
-                                .font(.subheadline.weight(.bold))
-                            Text([d.sleep.map { Fmt.hm($0.asleep) + " h Schlaf" }, d.hrv.map { "HRV " + Fmt.num($0) }]
-                                .compactMap { $0 }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(Theme.muted)
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 1) {
-                            Text(Fmt.num(model.strain(on: d.day).score, 1)).font(.subheadline.weight(.heavy)).foregroundStyle(Theme.warn)
-                            Text("Belastung").font(.caption2).foregroundStyle(Theme.muted)
-                        }
-                        Chevron()
-                    }
-                    .padding(.vertical, 10)
-                }
-                .buttonStyle(.press)
-                if i != idx.last { Divider().overlay(Theme.line) }
+    private var vitals: some View {
+        let v = model.vitals
+        let out = v.filter(\.outside).count
+        return NavigationLink { VitalsView() } label: {
+            AreaCard(icon: "waveform.path.ecg", title: "Vitalwerte", color: Theme.heart,
+                     value: v.isEmpty ? "–" : out == 0 ? "Typisch" : "\(out) auffällig", unit: "",
+                     note: v.isEmpty ? "Keine Daten" : out == 0 ? "Alle \(v.count) im Bereich" : "\(v.count) Werte letzte Nacht") {
+                VitalDots(vitals: v, compact: true)
             }
         }
-        .padding(.horizontal, 14)
-        .background(CardBackground(radius: 20))
+        .buttonStyle(.press)
     }
 
+    private var strain: some View {
+        let pts = Array(model.points(.strain).suffix(7))
+        let t = Analytics.strainTarget(model.recoveryToday)
+        return NavigationLink { StrainDetailView() } label: {
+            AreaCard(icon: "flame.fill", title: "Belastung", color: Theme.load, value: Fmt.num(model.strainToday, 1), unit: "/21",
+                     note: "Ziel heute \(Int(t.lowerBound)) bis \(Int(t.upperBound))") {
+                Chart(pts) { p in
+                    BarMark(x: .value("Tag", p.date, unit: .day), y: .value("Belastung", p.value), width: .ratio(0.6))
+                        .foregroundStyle(Calendar.current.isDateInToday(p.date) ? Theme.load : Theme.load.opacity(0.35))
+                        .cornerRadius(3)
+                }
+                .miniChart()
+            }
+        }
+        .buttonStyle(.press)
+    }
+
+    @ViewBuilder private var stress: some View {
+        if let s = model.stressToday {
+            let v = s.current ?? s.average ?? 0
+            NavigationLink { StressView() } label: {
+                AreaCard(icon: "brain.head.profile", title: "Stress", color: Theme.lift, value: StressDay.label(v), unit: "",
+                         note: s.highMinutes >= 5 ? "\(Fmt.num(s.highMinutes)) min hoch" : "Heute kaum hoch") {
+                    Chart(s.points) { p in
+                        LineMark(x: .value("Zeit", p.date), y: .value("Stress", p.level))
+                            .interpolationMethod(.monotone).foregroundStyle(Theme.lift)
+                            .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
+                    }
+                    .chartYScale(domain: 0...3)
+                    .miniChart()
+                }
+            }
+            .buttonStyle(.press)
+        }
+    }
+
+    @ViewBuilder private var weight: some View {
+        let all = store.allWeights(model: model)
+        let w = all.filter { $0.date >= Calendar.current.addDays(-60, to: .now) }
+        if let last = all.last {
+            NavigationLink { MetricDetailView(kind: .weight) } label: {
+                AreaCard(icon: "scalemass.fill", title: "Gewicht", color: Theme.body, value: Fmt.num(last.value, 1), unit: "kg", note: weightNote(w)) {
+                    Chart(w) { p in
+                        LineMark(x: .value("Tag", p.date), y: .value("kg", p.value))
+                            .interpolationMethod(.monotone).foregroundStyle(Theme.body)
+                            .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round))
+                    }
+                    .chartYScale(domain: .automatic(includesZero: false))
+                    .miniChart()
+                }
+            }
+            .buttonStyle(.press)
+        }
+    }
+
+    private func weightNote(_ w: [Point]) -> String {
+        guard w.count >= 6, let a = w.first, let l = Stats.line(w.map { $0.date.timeIntervalSince(a.date) / 86400 }, w.map(\.value)) else { return "Verlauf" }
+        let month: Double = l.slope * 30
+        if abs(month) < 0.3 { return "Stabil" }
+        return (month > 0 ? "+" : "−") + Fmt.num(abs(month), 1) + " kg im Monat"
+    }
+
+    @ViewBuilder private var age: some View {
+        if let h = model.healthspan {
+            NavigationLink { HealthspanView() } label: {
+                AreaCard(icon: "hourglass", title: "Form-Alter", color: Theme.good, value: Fmt.num(h.formAge, 1), unit: "Jahre",
+                         note: abs(h.delta) < 0.3 ? "Wie dein Alter" : "\(Fmt.num(abs(h.delta), 1)) Jahre \(h.delta < 0 ? "jünger" : "älter")") {
+                    AgeScale(age: h.chronological, form: h.formAge)
+                }
+            }
+            .buttonStyle(.press)
+        }
+    }
+
+    // MARK: Weitere Seiten
+
+    private var more: some View {
+        let today = Calendar.current.startOfDay(for: .now)
+        let r = store.restrictions
+        return VStack(alignment: .leading, spacing: 10) {
+            SectionHeader("Mehr")
+            RowGroup {
+                NavigationLink { FindingsView() } label: {
+                    ListRow(icon: "lightbulb.fill", color: Theme.food, title: "Erkenntnisse", value: "\(model.findings.count)")
+                }
+                NavigationLink { AllMetricsView() } label: { ListRow(icon: "list.bullet", color: Theme.accent, title: "Alle Messwerte") }
+                NavigationLink { JournalView(day: Calendar.current.addDays(-1, to: today)) } label: {
+                    ListRow(icon: "square.and.pencil", color: Color(uiColor: .systemGray), title: "Journal")
+                }
+                if model.female {
+                    NavigationLink { CycleView() } label: {
+                        ListRow(icon: "circle.dotted.circle", color: Theme.load, title: "Zyklus", value: model.cycle.map { "Tag \($0.day)" })
+                    }
+                }
+                NavigationLink { InjuryView() } label: {
+                    ListRow(icon: "bandage.fill", color: Theme.heart, title: "Verletzung und Krankheit", value: r.isEmpty ? nil : "\(r.allReasons.count) aktiv", valueColor: Theme.bad)
+                }
+                NavigationLink { WeeklyReportView() } label: { ListRow(icon: "chart.bar.fill", color: Theme.accent, title: "Wochenbericht") }
+            }
+            .buttonStyle(.press)
+        }
+    }
 }
 
-struct TrendTile: View {
+/// Karte eines Bereichs: links Zahl und Einordnung, rechts ein kleines Bild
+struct AreaCard<Picture: View>: View {
+    let icon: String
     let title: String
-    let unit: String
-    let points: [Point]
     let color: Color
-    let digits: Int
-    let higherIsBetter: Bool?
-    var format: ((Double) -> String)? = nil
+    let value: String
+    let unit: String
+    let note: String
+    @ViewBuilder let picture: () -> Picture
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.caption.weight(.semibold)).foregroundStyle(Theme.muted).lineLimit(1)
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: icon).font(.footnote.weight(.semibold))
+                Text(title).font(.subheadline.weight(.semibold))
+                Spacer()
                 Chevron()
             }
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(points.last.map { format?($0.value) ?? Fmt.num($0.value, digits) } ?? "–").font(.title3.weight(.heavy))
-                    .contentTransition(.numericText())
-                if !unit.isEmpty { Text(unit).font(.caption).foregroundStyle(Theme.muted) }
-            }
-            if points.count > 1 {
-                Chart(points) { p in
-                    LineMark(x: .value("Tag", p.date), y: .value(title, p.value))
-                        .interpolationMethod(.catmullRom)
-                        .foregroundStyle(color)
-                    AreaMark(x: .value("Tag", p.date), yStart: .value("min", lowest), yEnd: .value(title, p.value))
-                        .interpolationMethod(.catmullRom)
-                        .foregroundStyle(LinearGradient(colors: [color.opacity(0.25), color.opacity(0)], startPoint: .top, endPoint: .bottom))
+            .foregroundStyle(color)
+            HStack(alignment: .bottom, spacing: 16) {
+                VStack(alignment: .leading, spacing: 1) {
+                    BigValue(value: value, unit: unit, size: 28)
+                    Text(note).font(.footnote).foregroundStyle(Theme.muted).lineLimit(1).minimumScaleFactor(0.85)
                 }
-                .chartYScale(domain: .automatic(includesZero: false))
-                .chartXAxis(.hidden)
-                .chartYAxis(.hidden)
-                .frame(height: 36)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                picture().frame(width: 132, height: 48)
             }
-            Text(trendText).font(.caption.weight(.bold)).foregroundStyle(trendColor)
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(CardBackground(radius: 18))
+        .padding(16)
+        .background(CardBackground())
+        .accessibilityElement(children: .combine)
     }
+}
 
-    private var lowest: Double { points.map(\.value).min() ?? 0 }
+extension View {
+    /// Diagramm ohne Achsen für kleine Karten
+    func miniChart() -> some View { chartXAxis(.hidden).chartYAxis(.hidden).chartLegend(.hidden) }
+}
 
-    private var change: Double? {
-        guard points.count >= 6 else { return nil }
-        let half = points.count / 2
-        let a = points.prefix(half).map(\.value), b = points.suffix(half).map(\.value)
-        return b.reduce(0, +) / Double(b.count) - a.reduce(0, +) / Double(a.count)
+/// Nachtwerte wie in Apples Vitalzeichen-App: graues Band = dein üblicher Bereich, Punkt = letzte Nacht
+struct VitalDots: View {
+    let vitals: [VitalStatus]
+    var compact = false
+
+    var body: some View {
+        let h: CGFloat = compact ? 48 : 190
+        HStack(spacing: 0) {
+            ForEach(vitals) { v in
+                VStack(spacing: 10) {
+                    GeometryReader { geo in
+                        let z: Double = max(-3.2, min(3.2, v.z ?? 0))
+                        let y: CGFloat = geo.size.height * CGFloat(0.5 - z / 7)
+                        let d: CGFloat = compact ? 9 : 16
+                        ZStack(alignment: .topLeading) {
+                            Capsule().fill(Theme.track).frame(width: compact ? 3 : 4, height: geo.size.height)
+                                .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                            if v.z != nil {
+                                Circle().fill(v.outside ? Theme.warn : Theme.accent).frame(width: d, height: d)
+                                    .position(x: geo.size.width / 2, y: y)
+                            }
+                        }
+                    }
+                    if !compact {
+                        Image(systemName: v.icon).font(.subheadline).foregroundStyle(v.outside ? Theme.warn : Theme.muted)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+        }
+        .frame(height: h)
+        .background(alignment: .top) {
+            // Band: ± 2 Standardabweichungen
+            GeometryReader { geo in
+                let plot: CGFloat = compact ? geo.size.height : geo.size.height - 28
+                RoundedRectangle(cornerRadius: compact ? 6 : 12, style: .continuous).fill(Theme.accent.opacity(0.08))
+                    .frame(height: plot * 4 / 7).offset(y: plot * 1.5 / 7)
+            }
+        }
     }
+}
 
-    private var trendText: String {
-        guard let c = change else { return "zu wenig Daten" }
-        if abs(c) < 0.5 * pow(10, -Double(digits)) * 2 { return "stabil" }
-        return (c > 0 ? "steigend" : "fallend") + " (" + (c > 0 ? "+" : "−") + (format?(abs(c)) ?? Fmt.num(abs(c), digits)) + ")"
+/// Kalenderalter gegen Form-Alter auf einer Linie
+struct AgeScale: View {
+    let age: Double
+    let form: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let lo: Double = min(age, form) - 2, hi: Double = max(age, form) + 2
+            let w: Double = Double(geo.size.width)
+            let xa: Double = (age - lo) / (hi - lo) * w
+            let xf: Double = (form - lo) / (hi - lo) * w
+            let y: CGFloat = geo.size.height * 0.6
+            let color: Color = form <= age ? Theme.good : Theme.warn
+            ZStack {
+                Capsule().fill(Theme.track).frame(height: 5).position(x: geo.size.width / 2, y: y)
+                Capsule().fill(color).frame(width: max(2, abs(xa - xf)), height: 5).position(x: (xa + xf) / 2, y: y)
+                Circle().fill(Color(uiColor: .systemGray3)).frame(width: 11, height: 11).position(x: xa, y: y)
+                Circle().fill(color).frame(width: 15, height: 15).position(x: xf, y: y)
+                Text("\(Int(age))").font(.caption2).foregroundStyle(Theme.muted).position(x: xa, y: y - 16)
+            }
+        }
     }
+}
 
-    private var trendColor: Color {
-        guard let c = change, let up = higherIsBetter else { return Theme.muted }
-        return (c > 0) == up ? Theme.good : Theme.warn
+struct AllMetricsView: View {
+    var body: some View {
+        ScrollView {
+            AllMetricsCard().padding(.horizontal, 16).padding(.vertical, 8)
+        }
+        .screenBackground()
+        .navigationTitle("Alle Messwerte")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

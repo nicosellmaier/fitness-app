@@ -65,54 +65,59 @@ jobs:
           shoot () {
             xcrun simctl launch --terminate-running-process "$UDID" de.nicosellmaier.form \
               -demo YES -seedDemo YES -startTab "$2" -shot "$3" -trainingSeg "${4:-0}" > /dev/null
-            sleep 10
+            sleep 7
             xcrun simctl io "$UDID" screenshot "shots/$1.png"
           }
           shoot 01-heute 0 none
-          shoot 02-plan 1 none 1
-          shoot 03-kraft 1 none 2
-          shoot 04-training 1 none 0
-          shoot 05-ernaehrung 2 none
-          shoot 06-gesundheit 3 none
-          shoot 07-mehr 4 none
-          shoot 08-schlaf 0 sleep
-          shoot 09-lauf 0 workout
-          shoot 10-einheit 0 run
-          shoot 11-krafteinheit 0 session
-          shoot 20-gesundheit-oben 3 none
-          shoot 21-form-alter 0 healthspan
-          shoot 22-stress 0 stress
-          shoot 23-journal 0 journal
-          shoot 24-coach 0 coach
-          shoot 25-belastung 0 strain
-          shoot 26-schlafplan 0 sleepplan
-          shoot 30-programme 0 programs
-          shoot 31-programm 0 program
-          shoot 32-laufvorlagen 0 planpresets
-          shoot 33-null-auf-5 0 c25k
-          shoot 34-profil 0 profile
-          shoot 35-hrv 0 metric-hrv
-          shoot 36-schlafdauer 0 metric-sleep
-          shoot 37-schritte 0 metric-steps
-          shoot 38-gewicht 0 metric-weight
-          shoot 39-tag 0 day
-          shoot 40-wochenbericht 0 report
-          shoot 41-bestzeiten 0 records
-          shoot 42-wettkampftag 0 raceday
-          shoot 43-zyklus 0 cycle
-          shoot 44-mobility 0 mobility
-          shoot 45-vitalwerte 0 vitals
-          shoot 46-export 0 export
-          shoot 12-verletzung 0 injury
-          shoot 13-heute-verletzt 0 none
-          shoot 14-plan-verletzt 1 none 1
-          shoot 15-kraft-verletzt 1 none 2
-          shoot 16-widgets 0 widgets
-          shoot 17-satzpause-vorschau 0 widgets2
-          shoot 18-satzpause-app 0 rest
+          shoot 02-training 1 none
+          shoot 03-ernaehrung 2 none
+          shoot 04-koerper 3 none
+          shoot 05-profil 0 me
+          shoot 06-erkenntnisse 0 findings
+          shoot 07-muster 0 finding-assoc
+          shoot 08-einheit 0 session
+          shoot 09-satzpause 0 rest
+          shoot 10-kraft 0 strength
+          shoot 11-laufplan 0 running
+          shoot 12-lauf-geplant 0 run
+          shoot 13-lauf-gelaufen 0 workout
+          shoot 14-erholung 0 day
+          shoot 15-schlaf 0 sleep
+          shoot 16-schlafplan 0 sleepplan
+          shoot 17-belastung 0 strain
+          shoot 18-vitalwerte 0 vitals
+          shoot 19-stress 0 stress
+          shoot 20-form-alter 0 healthspan
+          shoot 21-hrv 0 metric-hrv
+          shoot 22-gewicht 0 metric-weight
+          shoot 23-schlafdauer 0 metric-sleep
+          shoot 24-wochenbericht 0 report
+          shoot 25-journal 0 journal
+          shoot 26-coach 0 coach
+          shoot 27-programm 0 program
+          shoot 28-laufvorlagen 0 planpresets
+          shoot 29-wettkampftag 0 raceday
+          shoot 30-bestzeiten 0 records
+          shoot 31-mobility 0 mobility
+          shoot 32-zyklus 0 cycle
+          shoot 33-verlauf 0 history
+          shoot 34-kraft-einheit 0 summary
+          shoot 35-willkommen 0 profile
+          shoot 36-widgets 0 widgets
+          shoot 37-satzpause-widget 0 widgets2
+          shoot 38-energie 0 finding-energy
+          shoot 40-verletzung 0 injury
+          shoot 41-heute-verletzt 0 none
+          shoot 42-training-verletzt 1 none
+          xcrun simctl ui "$UDID" appearance dark
+          xcrun simctl launch --terminate-running-process "$UDID" de.nicosellmaier.form -demo YES -seedDemo YES -startTab 0 -shot none -look system > /dev/null
+          sleep 8
+          xcrun simctl io "$UDID" screenshot "shots/43-dunkel.png"
+          xcrun simctl ui "$UDID" appearance light
+          shoot 44-pause-live 0 rest
           xcrun simctl launch "$UDID" com.apple.Preferences > /dev/null
           sleep 5
-          xcrun simctl io "$UDID" screenshot "shots/19-dynamic-island.png"
+          xcrun simctl io "$UDID" screenshot "shots/45-dynamic-island.png"
           ls -la shots
 
       - name: Auf Branch "screenshots" ablegen

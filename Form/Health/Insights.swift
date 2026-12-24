@@ -274,6 +274,8 @@ struct VitalStatus: Identifiable {
     let outside: Bool
     let icon: String
     var kind: MetricKind? = nil
+    /// Abstand vom eigenen Schnitt in Standardabweichungen
+    var z: Double? = nil
 }
 
 enum HealthMonitor {
@@ -288,13 +290,15 @@ enum HealthMonitor {
             let b = Analytics.baseline(days, before: i, key)
             var outside = false
             var range = "Baseline wird gelernt"
+            var z: Double?
             if let b {
                 let sd = max(b.sd, key == \DayMetrics.temp ? 0.15 : 0.0001)
                 let lo = (b.mean - 2 * sd) * scale, hi = (b.mean + 2 * sd) * scale
                 outside = direction > 0 ? v * scale > hi : v * scale < lo
+                z = (v - b.mean) / sd
                 range = Fmt.num(lo, digits) + "–" + Fmt.num(hi, digits) + " " + unit
             }
-            out.append(VitalStatus(name: name, value: Fmt.num(v * scale, digits) + " " + unit, range: range, outside: outside, icon: icon, kind: kind))
+            out.append(VitalStatus(name: name, value: Fmt.num(v * scale, digits) + " " + unit, range: range, outside: outside, icon: icon, kind: kind, z: z))
         }
         add("Herzfrequenzvariabilität", "waveform.path.ecg", \.hrv, scale: 1, digits: 0, unit: "ms", direction: -1, kind: .hrv)
         add("Ruhepuls", "heart.fill", \.rhr, scale: 1, digits: 0, unit: "bpm", direction: 1, kind: .rhr)

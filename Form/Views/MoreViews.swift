@@ -1,133 +1,54 @@
 import SwiftUI
 
-/// Alle Nachtwerte, HRV-Trend, Erholungsverlauf und Trends an einem Ort
+/// Nachtwerte gegen deinen üblichen Bereich
 struct VitalsView: View {
     @Environment(AppModel.self) private var model
 
-    private var trendKinds: [MetricKind] {
-        [.hrv, .rhr, .resp, .spo2, .temp, .vo2].filter { !model.points($0).isEmpty }
-    }
-
     var body: some View {
+        let v = model.vitals
+        let out = v.filter(\.outside)
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                HealthMonitorCard()
-                HRVTrendCard()
-                SectionHeader("Trends", trailing: "30 Tage")
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                    ForEach(trendKinds) { k in
-                        NavigationLink { MetricDetailView(kind: k) } label: {
-                            TrendTile(title: k.title, unit: k.unit, points: Array(model.points(k).suffix(30)), color: k.color,
-                                      digits: k.digits, higherIsBetter: k.higherIsBetter, format: k.format)
-                        }
-                        .buttonStyle(.press)
-                    }
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(out.isEmpty ? "Alles im üblichen Bereich." : out.count == 1 ? "Ein Wert ist auffällig." : "\(out.count) Werte sind auffällig.")
+                        .font(.title2.weight(.semibold))
+                    Text(out.isEmpty ? "Letzte Nacht passt zu deinen 30 Tagen davor."
+                         : out.count == 1 ? "Ein einzelner Ausreißer ist oft Zufall. Schau morgen noch einmal."
+                         : "Mehrere Werte zusammen können auf einen Infekt oder zu viel Belastung hinweisen. Heute lieber locker.")
+                        .font(.subheadline).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                 }
-                SectionHeader("Erholung", trailing: "14 Tage")
-                NavigationLink { MetricDetailView(kind: .recovery) } label: { RecoveryBars() }
+                .padding(.horizontal, 4)
+                if !v.isEmpty {
+                    Card { VitalDots(vitals: v) }
+                    RowGroup {
+                        ForEach(v) { x in
+                            NavigationLink { MetricDetailView(kind: x.kind ?? .hrv) } label: {
+                                ListRow(icon: x.icon, color: x.outside ? Theme.warn : Theme.accent, title: x.name, subtitle: "Üblich \(x.range)", value: x.value,
+                                        valueColor: x.outside ? Theme.warn : Theme.text)
+                            }
+                        }
+                    }
                     .buttonStyle(.press)
+                }
+                HRVTrendCard()
             }
             .padding(.horizontal, 16)
-            .padding(.bottom, 30)
+            .padding(.vertical, 8)
         }
-        .screenBackground(Theme.good)
+        .screenBackground()
         .navigationTitle("Vitalwerte")
         .navigationBarTitleDisplayMode(.inline)
-    }
-}
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                InfoButton(title: "Vitalwerte", text: """
+                Die blaue Fläche ist dein üblicher Bereich: der Schnitt der letzten 30 Tage plus und minus zwei Standardabweichungen. Der Punkt ist die letzte Nacht.
 
-/// Mehr: Coach, Berichte, Einstellungen, Extras
-struct MoreView: View {
-    @Environment(AppModel.self) private var model
-    @Environment(DataStore.self) private var store
-    @State private var showSettings = false
-    @State private var showCoach = false
+                Auffällig wird ein Wert nur in der ungünstigen Richtung, also zum Beispiel ein hoher Ruhepuls oder eine niedrige HRV.
 
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    Button { showCoach = true } label: {
-                        row("KI-Coach", "Tagesbriefing, Fragen zu Training, Essen und Schlaf", "sparkles", Theme.accent)
-                    }
-                    .buttonStyle(.press)
-                    NavigationLink { WeeklyReportView() } label: {
-                        row("Wochenbericht", "Erholung, Belastung, Schlaf und Training der letzten 7 Tage", "chart.bar.doc.horizontal.fill", Theme.good)
-                    }
-                    .buttonStyle(.press)
-                    if store.data.profile.showFinance {
-                        NavigationLink { FinanceView().navigationTitle("Finanzen").navigationBarTitleDisplayMode(.inline) } label: {
-                            row("Finanzen", "Deine Finanz-App", "creditcard.fill", Theme.sleep)
-                        }
-                        .buttonStyle(.press)
-                    }
-                    SectionHeader("App")
-                    VStack(spacing: 0) {
-                        Button { showSettings = true } label: { line("Einstellungen", "gearshape.fill") }
-                            .buttonStyle(.press)
-                        Divider().overlay(Theme.line)
-                        NavigationLink { WidgetGallery(page: 0) } label: { line("Widgets und Dynamic Island", "square.grid.2x2.fill") }
-                            .buttonStyle(.press)
-                        Divider().overlay(Theme.line)
-                        NavigationLink { ExportView() } label: { line("Daten exportieren", "square.and.arrow.up.fill") }
-                            .buttonStyle(.press)
-                        Divider().overlay(Theme.line)
-                        NavigationLink { BackupView() } label: { line("iCloud-Backup", "icloud.fill") }
-                            .buttonStyle(.press)
-                    }
-                    .padding(.horizontal, 16)
-                    .background(CardBackground(radius: 20))
-                    SectionHeader("Wissen")
-                    VStack(spacing: 0) {
-                        Link(destination: URL(string: "https://github.com/nicosellmaier/fitness-app/blob/main/docs/WISSENSCHAFT.md")!) {
-                            line("So rechnet die App", "book.fill")
-                        }
-                        .buttonStyle(.press)
-                        Divider().overlay(Theme.line)
-                        Link(destination: URL(string: "https://github.com/nicosellmaier/fitness-app")!) {
-                            line("Quellcode auf GitHub", "chevron.left.forwardslash.chevron.right")
-                        }
-                        .buttonStyle(.press)
-                    }
-                    .padding(.horizontal, 16)
-                    .background(CardBackground(radius: 20))
-                    Text("Form \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
-                        .font(.caption).foregroundStyle(Theme.muted).frame(maxWidth: .infinity).padding(.top, 8)
-                }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 24)
+                Die App erkennt keine Krankheiten. Bei Beschwerden geh zum Arzt.
+                """)
             }
-            .screenBackground()
-            .navigationTitle("Mehr")
-            .sheet(isPresented: $showSettings) { SettingsView() }
-            .sheet(isPresented: $showCoach) { CoachView() }
         }
-    }
-
-    private func row(_ title: String, _ sub: String, _ icon: String, _ color: Color) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.title3.weight(.bold)).foregroundStyle(Theme.bg)
-                .frame(width: 44, height: 44).background(color, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.bold))
-                Text(sub).font(.caption).foregroundStyle(Theme.muted).multilineTextAlignment(.leading)
-            }
-            Spacer()
-            Chevron()
-        }
-        .padding(14)
-        .background(CardBackground(radius: 20))
-    }
-
-    private func line(_ title: String, _ icon: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).frame(width: 26)
-            Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
-            Spacer()
-            Chevron()
-        }
-        .padding(.vertical, 13)
-        .contentShape(Rectangle())
     }
 }
 
@@ -150,7 +71,7 @@ struct RecoveryBars: View {
                             RoundedRectangle(cornerRadius: 3)
                                 .fill(p.1 >= 67 ? Theme.good : p.1 >= 34 ? Theme.warn : Theme.bad)
                                 .frame(height: max(4, 90 * Double(p.1) / 100))
-                            Text(p.0.formatted(.dateTime.day())).font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.muted)
+                            Text(p.0.formatted(.dateTime.day())).font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.muted)
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -182,7 +103,7 @@ struct BackupView: View {
                                      ? (last.map { "Letzte Sicherung: \(Fmt.shortDay($0)), \(Fmt.time($0))" } ?? "Noch keine Sicherung")
                                      : FileManager.default.ubiquityIdentityToken == nil
                                      ? "Melde dich in den iPhone-Einstellungen bei iCloud an und erlaube iCloud Drive."
-                                     : "In diesem Build noch nicht freigeschaltet. Bis dahin: Mehr → Daten exportieren → Komplettes Backup.")
+                                     : "In diesem Build noch nicht freigeschaltet. Bis dahin: Profil → Daten exportieren → Komplettes Backup.")
                                     .font(.footnote).foregroundStyle(Theme.soft)
                             }
                         }
@@ -201,7 +122,7 @@ struct BackupView: View {
                     message = "Gesichert."
                 } label: {
                     Label("Jetzt sichern", systemImage: "arrow.up.to.line").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.bg)
+                        .background(Theme.accent, in: RoundedRectangle(cornerRadius: 16, style: .continuous)).foregroundStyle(Theme.onAccent)
                 }
                 .buttonStyle(.press)
                 .disabled(!CloudBackup.isAvailable)
@@ -271,16 +192,16 @@ private struct ExportRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.subheadline.weight(.bold)).foregroundStyle(Theme.accent).frame(width: 30)
+            Image(systemName: icon).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent).frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.bold))
+                Text(title).font(.subheadline.weight(.semibold))
                 Text(sub).font(.caption).foregroundStyle(Theme.muted)
             }
             Spacer()
             if let url {
                 ShareLink(item: url) { Image(systemName: "square.and.arrow.up").font(.headline) }
             } else {
-                Button { url = make() } label: { Text("Erstellen").font(.caption.weight(.bold)).padding(.horizontal, 10).padding(.vertical, 6).background(Theme.card2, in: Capsule()) }
+                Button { url = make() } label: { Text("Erstellen").font(.caption.weight(.semibold)).padding(.horizontal, 10).padding(.vertical, 6).background(Theme.card2, in: Capsule()) }
                     .buttonStyle(.press)
             }
         }

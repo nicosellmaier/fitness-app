@@ -84,23 +84,24 @@ struct CoachView: View {
     private var demo: Bool { UserDefaults.standard.bool(forKey: "seedDemo") }
 
     private var intro: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Image(systemName: "sparkles").font(.system(size: 30, weight: .bold)).foregroundStyle(Theme.accent)
-            Text("Dein Coach kennt deine Daten").font(.title3.weight(.heavy))
-            Text("Erholung, Schlaf, HRV, Training, Plan, Ernährung, Verletzungen und dein Journal. Frag einfach, er antwortet mit deinen Zahlen und nach aktueller Sportwissenschaft.")
-                .font(.footnote).foregroundStyle(Theme.soft)
-            PromptList(items: quick) { q in send(q) }
-                .padding(.top, 4)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Frag deine Daten").font(.title2.weight(.semibold))
+                Text("Der Coach kennt Erholung, Schlaf, Training, Essen und dein Journal.").font(.subheadline).foregroundStyle(Theme.muted)
+            }
+            .padding(.horizontal, 4)
+            RowGroup {
+                ForEach(quick, id: \.self) { q in Button { send(q) } label: { ListRow(title: q) } }
+            }
+            .buttonStyle(.press)
         }
-        .padding(16)
-        .background(CardBackground(radius: 22))
     }
 
     private var setupHint: some View {
         Button { showSetup = true } label: {
             Hint(icon: "link", title: "Coach verbinden",
-                 text: "Der Coach läuft über deinen eigenen Cloudflare Worker mit der Claude API. Tippe hier, um Adresse und App-Token einzutragen. Anleitung: docs/KI-COACH.md im Repo.",
-                 color: Theme.sleep)
+                 text: "Trag Adresse und App-Token deines Workers ein. Anleitung im Repo unter docs/KI-COACH.md.",
+                 color: Theme.accent)
         }
         .buttonStyle(.press)
     }
@@ -130,10 +131,10 @@ struct CoachView: View {
                 Button {
                     if busy { task?.cancel(); busy = false } else { send(input) }
                 } label: {
-                    Image(systemName: busy ? "stop.fill" : "arrow.up").font(.headline.weight(.bold))
+                    Image(systemName: busy ? "stop.fill" : "arrow.up").font(.headline.weight(.semibold))
                         .frame(width: 40, height: 40)
                         .background(busy || !input.trimmingCharacters(in: .whitespaces).isEmpty ? Theme.accent : Theme.card2, in: Circle())
-                        .foregroundStyle(Theme.bg)
+                        .foregroundStyle(busy || !input.trimmingCharacters(in: .whitespaces).isEmpty ? Theme.onAccent : Theme.muted)
                 }
                 .disabled(!busy && input.trimmingCharacters(in: .whitespaces).isEmpty)
             }
@@ -199,7 +200,7 @@ struct Bubble: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(markdown(parts.text))
                     .font(.subheadline)
-                    .foregroundStyle(isUser ? Theme.bg : Theme.text)
+                    .foregroundStyle(isUser ? Theme.onAccent : Theme.text)
                     .textSelection(.enabled)
                 ForEach(parts.memories, id: \.self) { m in
                     Button { onRemember?(m) } label: {
@@ -236,28 +237,6 @@ struct Bubble: View {
 
     private func markdown(_ s: String) -> AttributedString {
         (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(s)
-    }
-}
-
-struct PromptList: View {
-    let items: [String]
-    let action: (String) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(items, id: \.self) { q in
-                Button { action(q) } label: {
-                    HStack {
-                        Text(q).font(.footnote.weight(.semibold)).multilineTextAlignment(.leading)
-                        Spacer()
-                        Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(Theme.accent)
-                    }
-                    .padding(.horizontal, 12).padding(.vertical, 10)
-                    .background(Theme.card2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                }
-                .buttonStyle(.press)
-            }
-        }
     }
 }
 

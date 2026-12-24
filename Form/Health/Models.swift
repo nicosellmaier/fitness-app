@@ -19,8 +19,8 @@ enum SleepStage: Int, CaseIterable, Identifiable {
 
     var color: Color {
         switch self {
-        case .awake: return Theme.warn
-        case .rem: return Theme.sleep
+        case .awake: return Theme.food
+        case .rem: return Theme.rem
         case .core: return Theme.core
         case .deep: return Theme.deep
         }
@@ -101,8 +101,8 @@ enum ActivityKind {
     var color: Color {
         switch self {
         case .endurance: return Theme.accent
-        case .strength: return Theme.warn
-        case .other: return Theme.sleep
+        case .strength: return Theme.lift
+        case .other: return Color(uiColor: .systemGray)
         }
     }
 }

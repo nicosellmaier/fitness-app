@@ -229,4 +229,20 @@ struct ReminderPrefs: Codable, Hashable {
     var water = false
     var waterGoalMl: Double = 2500
     var weeklyReport = true
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = ReminderPrefs()
+        briefing = (try? c.decodeIfPresent(Bool.self, forKey: .briefing)) ?? d.briefing
+        briefingHour = (try? c.decodeIfPresent(Int.self, forKey: .briefingHour)) ?? d.briefingHour
+        briefingMinute = (try? c.decodeIfPresent(Int.self, forKey: .briefingMinute)) ?? d.briefingMinute
+        journal = (try? c.decodeIfPresent(Bool.self, forKey: .journal)) ?? d.journal
+        journalHour = (try? c.decodeIfPresent(Int.self, forKey: .journalHour)) ?? d.journalHour
+        meals = (try? c.decodeIfPresent(Bool.self, forKey: .meals)) ?? d.meals
+        water = (try? c.decodeIfPresent(Bool.self, forKey: .water)) ?? d.water
+        waterGoalMl = (try? c.decodeIfPresent(Double.self, forKey: .waterGoalMl)) ?? d.waterGoalMl
+        weeklyReport = (try? c.decodeIfPresent(Bool.self, forKey: .weeklyReport)) ?? d.weeklyReport
+    }
 }

@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import Observation
 
 // MARK: Profil
@@ -28,7 +28,7 @@ enum NutritionGoal: String, Codable, CaseIterable, Identifiable {
     }
 }
 
-struct Profile: Codable {
+struct Profile: Codable, Hashable {
     var sex: Sex = .male
     var birthYear: Int = 2003
     var heightCm: Double = 180
@@ -39,7 +39,6 @@ struct Profile: Codable {
     var saveStrengthToHealth: Bool = true
     var bedtimeReminder: Bool = false
     var name: String = ""
-    var showFinance: Bool = true
 
     init() {}
 
@@ -56,7 +55,6 @@ struct Profile: Codable {
         saveStrengthToHealth = (try? c.decodeIfPresent(Bool.self, forKey: .saveStrengthToHealth)) ?? d.saveStrengthToHealth
         bedtimeReminder = (try? c.decodeIfPresent(Bool.self, forKey: .bedtimeReminder)) ?? d.bedtimeReminder
         name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? d.name
-        showFinance = (try? c.decodeIfPresent(Bool.self, forKey: .showFinance)) ?? d.showFinance
     }
 
     var age: Int { max(14, Calendar.current.component(.year, from: .now) - birthYear) }
@@ -100,6 +98,18 @@ struct SetEntry: Identifiable, Codable, Hashable {
     var weight: Double
     var reps: Int
     var done: Bool = false
+
+    init(id: UUID = UUID(), weight: Double, reps: Int, done: Bool = false) {
+        self.id = id; self.weight = weight; self.reps = reps; self.done = done
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        weight = (try? c.decode(Double.self, forKey: .weight)) ?? 0
+        reps = (try? c.decode(Int.self, forKey: .reps)) ?? 0
+        done = (try? c.decode(Bool.self, forKey: .done)) ?? false
+    }
 }
 
 struct SessionExercise: Identifiable, Codable, Hashable {
@@ -112,6 +122,24 @@ struct SessionExercise: Identifiable, Codable, Hashable {
     /// Supersatz-Gruppe: Übungen mit derselben Nummer werden im Wechsel gemacht
     var superset: Int? = nil
     var note: String = ""
+
+    init(id: UUID = UUID(), exerciseId: String, repMin: Int, repMax: Int, sets: [SetEntry], replaced: String? = nil, superset: Int? = nil, note: String = "") {
+        self.id = id; self.exerciseId = exerciseId; self.repMin = repMin; self.repMax = repMax
+        self.sets = sets; self.replaced = replaced; self.superset = superset; self.note = note
+    }
+
+    // Tolerant lesen: Fehlt in alten Daten ein neues Feld, gilt der Standardwert.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        exerciseId = try c.decode(String.self, forKey: .exerciseId)
+        repMin = (try? c.decode(Int.self, forKey: .repMin)) ?? 6
+        repMax = (try? c.decode(Int.self, forKey: .repMax)) ?? 10
+        sets = (try? c.decode([SetEntry].self, forKey: .sets)) ?? []
+        replaced = try? c.decodeIfPresent(String.self, forKey: .replaced)
+        superset = try? c.decodeIfPresent(Int.self, forKey: .superset)
+        note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
+    }
 }
 
 struct StrengthSession: Identifiable, Codable, Hashable {
@@ -124,6 +152,23 @@ struct StrengthSession: Identifiable, Codable, Hashable {
     /// Anstrengung 1 bis 10, nach der Einheit abgefragt
     var rpe: Int? = nil
     var note: String = ""
+
+    init(id: UUID = UUID(), routineId: UUID?, name: String, start: Date, end: Date? = nil, exercises: [SessionExercise], rpe: Int? = nil, note: String = "") {
+        self.id = id; self.routineId = routineId; self.name = name; self.start = start; self.end = end
+        self.exercises = exercises; self.rpe = rpe; self.note = note
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(UUID.self, forKey: .id)) ?? UUID()
+        routineId = try? c.decodeIfPresent(UUID.self, forKey: .routineId)
+        name = (try? c.decode(String.self, forKey: .name)) ?? "Krafttraining"
+        start = try c.decode(Date.self, forKey: .start)
+        end = try? c.decodeIfPresent(Date.self, forKey: .end)
+        exercises = (try? c.decode([SessionExercise].self, forKey: .exercises)) ?? []
+        rpe = try? c.decodeIfPresent(Int.self, forKey: .rpe)
+        note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
+    }
 
     var volume: Double {
         exercises.reduce(0) { acc, e in acc + e.sets.filter(\.done).reduce(0) { $0 + $1.weight * Double($1.reps) } }
@@ -269,6 +314,18 @@ struct WorkoutNote: Codable, Hashable {
     var shoeId: UUID? = nil
     var text: String = ""
     var treadmill: Bool = false
+
+    init(rpe: Int? = nil, shoeId: UUID? = nil, text: String = "", treadmill: Bool = false) {
+        self.rpe = rpe; self.shoeId = shoeId; self.text = text; self.treadmill = treadmill
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        rpe = try? c.decodeIfPresent(Int.self, forKey: .rpe)
+        shoeId = try? c.decodeIfPresent(UUID.self, forKey: .shoeId)
+        text = (try? c.decodeIfPresent(String.self, forKey: .text)) ?? ""
+        treadmill = (try? c.decodeIfPresent(Bool.self, forKey: .treadmill)) ?? false
+    }
 }
 
 struct Shoe: Identifiable, Codable, Hashable {
@@ -284,6 +341,40 @@ struct Shoe: Identifiable, Codable, Hashable {
 /// Schnell-Eintrag für Wasser (ml) pro Tag
 struct WaterLog: Codable, Hashable {
     var ml: Double = 0
+}
+
+/// Liest eine Liste Eintrag für Eintrag. Ein unlesbarer Eintrag kostet nur sich selbst, nie die ganze Liste.
+struct LossyList<T: Codable>: Codable {
+    var items: [T] = []
+    /// Anzahl der Einträge, die nicht gelesen werden konnten
+    var skipped = 0
+
+    private struct Anything: Codable {}
+
+    init(from decoder: Decoder) throws {
+        var c = try decoder.unkeyedContainer()
+        while !c.isAtEnd {
+            if let v = try? c.decode(T.self) {
+                items.append(v)
+            } else {
+                let before = c.currentIndex
+                _ = try? c.decode(Anything.self)
+                skipped += 1
+                if c.currentIndex == before { break }
+            }
+        }
+    }
+
+    func encode(to encoder: Encoder) throws { try items.encode(to: encoder) }
+}
+
+extension KeyedDecodingContainer {
+    func list<T: Codable>(_ key: Key, _ skipped: inout Int) -> [T] {
+        guard contains(key) else { return [] }
+        guard let l = try? decode(LossyList<T>.self, forKey: key) else { skipped += 1; return [] }
+        skipped += l.skipped
+        return l.items
+    }
 }
 
 struct AppData: Codable {
@@ -321,8 +412,16 @@ struct AppData: Codable {
     /// Plan pausiert bis (Urlaub)
     var planPausedUntil: Date? = nil
     var reminders = ReminderPrefs()
+    /// Beim Lesen übersprungene Einträge. Wird nicht gespeichert, löst nur eine Sicherheitskopie aus.
+    var skippedOnRead = 0
 
     init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case profile, routines, sessions, customExercises, injuries, illness, plan, foods, entries, seeded
+        case journal, customBehaviors, hiddenBehaviors, coachMemory, coachHistory, sleepPrefs, profileDone, savedAt
+        case workoutNotes, shoes, water, weightLog, recipes, mealTemplates, favoriteFoods, planPausedUntil, reminders
+    }
 
     var behaviors: [JournalBehavior] {
         (JournalBehavior.defaults + customBehaviors).filter { !hiddenBehaviors.contains($0.id) }
@@ -331,30 +430,30 @@ struct AppData: Codable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         profile = (try? c.decodeIfPresent(Profile.self, forKey: .profile)) ?? Profile()
-        routines = (try? c.decodeIfPresent([Routine].self, forKey: .routines)) ?? []
-        sessions = (try? c.decodeIfPresent([StrengthSession].self, forKey: .sessions)) ?? []
-        customExercises = (try? c.decodeIfPresent([Exercise].self, forKey: .customExercises)) ?? []
-        injuries = (try? c.decodeIfPresent([Injury].self, forKey: .injuries)) ?? []
+        routines = c.list(.routines, &skippedOnRead)
+        sessions = c.list(.sessions, &skippedOnRead)
+        customExercises = c.list(.customExercises, &skippedOnRead)
+        injuries = c.list(.injuries, &skippedOnRead)
         illness = try? c.decodeIfPresent(Illness.self, forKey: .illness)
         plan = try? c.decodeIfPresent(TrainingPlan.self, forKey: .plan)
-        foods = (try? c.decodeIfPresent([FoodItem].self, forKey: .foods)) ?? []
-        entries = (try? c.decodeIfPresent([FoodEntry].self, forKey: .entries)) ?? []
+        foods = c.list(.foods, &skippedOnRead)
+        entries = c.list(.entries, &skippedOnRead)
         seeded = (try? c.decodeIfPresent(Bool.self, forKey: .seeded)) ?? false
         journal = (try? c.decodeIfPresent([String: [String: Bool]].self, forKey: .journal)) ?? [:]
-        customBehaviors = (try? c.decodeIfPresent([JournalBehavior].self, forKey: .customBehaviors)) ?? []
+        customBehaviors = c.list(.customBehaviors, &skippedOnRead)
         hiddenBehaviors = (try? c.decodeIfPresent([String].self, forKey: .hiddenBehaviors)) ?? []
         coachMemory = (try? c.decodeIfPresent([String].self, forKey: .coachMemory)) ?? []
-        coachHistory = (try? c.decodeIfPresent([CoachMessage].self, forKey: .coachHistory)) ?? []
+        coachHistory = c.list(.coachHistory, &skippedOnRead)
         sleepPrefs = (try? c.decodeIfPresent(SleepPrefs.self, forKey: .sleepPrefs)) ?? SleepPrefs()
         // Bestehende Daten ohne das Feld stammen von vor dem Profil-Dialog: nicht erneut fragen
         profileDone = (try? c.decodeIfPresent(Bool.self, forKey: .profileDone)) ?? true
         savedAt = (try? c.decodeIfPresent(Date.self, forKey: .savedAt)) ?? .distantPast
         workoutNotes = (try? c.decodeIfPresent([String: WorkoutNote].self, forKey: .workoutNotes)) ?? [:]
-        shoes = (try? c.decodeIfPresent([Shoe].self, forKey: .shoes)) ?? []
+        shoes = c.list(.shoes, &skippedOnRead)
         water = (try? c.decodeIfPresent([String: Double].self, forKey: .water)) ?? [:]
         weightLog = (try? c.decodeIfPresent([String: Double].self, forKey: .weightLog)) ?? [:]
-        recipes = (try? c.decodeIfPresent([Recipe].self, forKey: .recipes)) ?? []
-        mealTemplates = (try? c.decodeIfPresent([MealTemplate].self, forKey: .mealTemplates)) ?? []
+        recipes = c.list(.recipes, &skippedOnRead)
+        mealTemplates = c.list(.mealTemplates, &skippedOnRead)
         favoriteFoods = (try? c.decodeIfPresent([String].self, forKey: .favoriteFoods)) ?? []
         planPausedUntil = try? c.decodeIfPresent(Date.self, forKey: .planPausedUntil)
         reminders = (try? c.decodeIfPresent(ReminderPrefs.self, forKey: .reminders)) ?? ReminderPrefs()
@@ -372,8 +471,14 @@ final class DataStore {
     init() {
         let dec = JSONDecoder()
         dec.dateDecodingStrategy = .secondsSince1970
-        if let d = try? Data(contentsOf: url), let decoded = try? dec.decode(AppData.self, from: d) {
-            data = decoded
+        if let d = try? Data(contentsOf: url) {
+            if let decoded = try? dec.decode(AppData.self, from: d) {
+                data = decoded
+                if decoded.skippedOnRead > 0 { keepCopy(d) }
+            } else {
+                // Unlesbar: Original aufheben, bevor irgendetwas überschrieben wird
+                keepCopy(d)
+            }
         }
         // Neuere Kopie in iCloud (neues iPhone, zweites Gerät)? Dann die nehmen.
         if let cloud = CloudBackup.read(), cloud.savedAt > data.savedAt.addingTimeInterval(2) {
@@ -391,6 +496,12 @@ final class DataStore {
         }
     }
 
+    /// Sicherheitskopie der Rohdaten, bevor sie überschrieben werden
+    private func keepCopy(_ d: Data) {
+        let copy = url.deletingLastPathComponent().appendingPathComponent("form-data-vorher-\(JournalBehavior.key(.now)).json")
+        if !FileManager.default.fileExists(atPath: copy.path) { try? d.write(to: copy, options: .atomic) }
+    }
+
     /// Nach einem Kurzbefehl im Hintergrund: Datei neu laden, wenn sie neuer ist
     func reloadIfChanged() {
         let dec = JSONDecoder()
@@ -405,6 +516,11 @@ final class DataStore {
         change(&data)
         ExerciseDB.custom = data.customExercises
         save()
+    }
+
+    /// Bindung an ein gespeichertes Feld, Änderungen werden sofort gesichert
+    func binding<T>(_ path: WritableKeyPath<AppData, T>) -> Binding<T> {
+        Binding(get: { self.data[keyPath: path] }, set: { v in self.update { $0[keyPath: path] = v } })
     }
 
     private(set) var restoredFromCloud = false
@@ -442,6 +558,14 @@ final class DataStore {
         } else {
             try? FileManager.default.removeItem(at: sessionURL)
         }
+    }
+
+    /// Gewicht aus Apple Health plus von Hand eingetragene Tage
+    func allWeights(model: AppModel) -> [Point] {
+        let cal = Calendar.current
+        var byDay = Dictionary(model.weights.map { (cal.startOfDay(for: $0.date), $0.value) }, uniquingKeysWith: { _, b in b })
+        for (k, v) in data.weightLog { if let d = JournalBehavior.date(k) { byDay[cal.startOfDay(for: d)] = v } }
+        return byDay.sorted { $0.key < $1.key }.map { Point(date: $0.key, value: $0.value) }
     }
 
     var restrictions: Restrictions { Restrictions.from(injuries: data.injuries, illness: data.illness) }

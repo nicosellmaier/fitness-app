@@ -59,14 +59,14 @@ enum MetricKind: String, CaseIterable, Identifiable, Hashable {
 
     var color: Color {
         switch self {
-        case .recovery, .hrv: return Theme.good
-        case .strain, .exercise: return Theme.warn
-        case .sleep, .resp: return Theme.sleep
-        case .rhr: return Theme.bad
-        case .spo2: return Color(hex: 0x6FD3FF)
-        case .temp: return Color(hex: 0xFF9F7A)
-        case .vo2, .steps: return Theme.accent
-        case .weight: return Theme.soft
+        case .recovery: return Theme.good
+        case .strain: return Theme.load
+        case .sleep: return Theme.sleep
+        case .hrv, .rhr: return Theme.heart
+        case .resp, .spo2: return Theme.lift
+        case .temp: return Theme.food
+        case .vo2, .steps, .exercise: return Theme.accent
+        case .weight: return Theme.body
         }
     }
 

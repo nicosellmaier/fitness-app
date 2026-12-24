@@ -31,11 +31,11 @@ enum CyclePhase: String, CaseIterable {
 
     var color: Color {
         switch self {
-        case .menstrual: return Color(hex: 0xFF6B8A)
+        case .menstrual: return Theme.load
         case .follicular: return Theme.good
         case .ovulation: return Theme.accent
-        case .luteal: return Theme.warn
-        case .lateLuteal: return Color(hex: 0xFF9F7A)
+        case .luteal: return Theme.food
+        case .lateLuteal: return Theme.warn
         case .late: return Theme.muted
         }
     }
