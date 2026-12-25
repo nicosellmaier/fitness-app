@@ -273,7 +273,7 @@ enum FindingEngine {
                            action: "Nur lockere Einheiten, bis der Schnitt wieder im Band ist. Der Laufplan rechnet das schon ein.",
                            chart: chart, chartTitle: "HRV, 7-Tage-Schnitt in ms",
                            certainty: .high, basis: "7-Tage-Schnitt der logarithmierten HRV gegen Mittelwert ± 0,5 Standardabweichungen aus 60 Tagen.",
-                           source: "Plews et al. 2013, Sports Medicine; Javaloyes et al. 2019, IJSPP", weight: 80)
+                           source: "Plews et al. 2013, IJSPP; Javaloyes et al. 2019, IJSPP", weight: 80)
         }
         return Finding(id: "hrv-trend", area: .recovery, tone: .good,
                        title: "Deine HRV liegt über deinem Normalbereich",
@@ -281,7 +281,7 @@ enum FindingEngine {
                        action: "Gute Phase für harte Einheiten. Fühlst du dich trotzdem schwer, ist es Zeit für eine Pause.",
                        chart: chart, chartTitle: "HRV, 7-Tage-Schnitt in ms",
                        certainty: .medium, basis: "7-Tage-Schnitt der logarithmierten HRV gegen Mittelwert ± 0,5 Standardabweichungen aus 60 Tagen.",
-                       source: "Plews et al. 2013, Sports Medicine", weight: 30)
+                       source: "Plews et al. 2013, IJSPP", weight: 30)
     }
 
     static func debt(_ i: FindingInput) -> Finding? {
@@ -420,10 +420,10 @@ enum FindingEngine {
         let from = cal.addDays(-84, to: i.now)
         let recent = i.sessions.filter { $0.start >= from }
         let ids = Set(recent.flatMap { $0.exercises.map(\.exerciseId) })
-        return ids.compactMap { id in
+        return ids.compactMap { id -> (ex: Exercise, pts: [Point])? in
             guard let ex = ExerciseDB.find(id), ex.compound else { return nil }
             let p = Strength.progress(id, sessions: recent)
-            return p.count >= 4 ? (ex, p) : nil
+            return p.count >= 4 ? (ex: ex, pts: p) : nil
         }
         .sorted { $0.pts.count != $1.pts.count ? $0.pts.count > $1.pts.count : $0.ex.name < $1.ex.name }
     }
@@ -639,7 +639,6 @@ enum FindingEngine {
             return (x, y)
         }
         func prev(_ n: SleepNight) -> Date { cal.addDays(-1, to: cal.startOfDay(for: n.wakeDay)) }
-        func hrv(_ d: DayMetrics) -> Double? { d.rmssd ?? d.hrv }
         let rm = i.days.suffix(90).filter { $0.rmssd != nil }.count >= 20
         let hrvOf: (DayMetrics) -> Double? = { rm ? $0.rmssd : $0.hrv }
         let clock: (Double) -> String = { m in

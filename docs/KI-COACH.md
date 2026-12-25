@@ -1,6 +1,6 @@
 # KI-Coach einrichten
 
-Der Coach in Form nutzt die Claude API. Damit dein API-Schlüssel nie auf dem iPhone liegt, läuft dazwischen ein kleiner Cloudflare Worker, so wie bei deiner Finanz-App. Einrichtung etwa 15 Minuten, alles geht im Browser am iPad oder iPhone.
+Der Coach in Form nutzt die Claude API. Damit dein API-Schlüssel nie auf dem iPhone liegt, läuft dazwischen ein kleiner Cloudflare Worker. Einrichtung etwa 15 Minuten, alles geht im Browser am iPad oder iPhone.
 
 ```
 Form auf dem iPhone  ──App-Token──►  dein Worker (Cloudflare)  ──API-Schlüssel──►  Claude API

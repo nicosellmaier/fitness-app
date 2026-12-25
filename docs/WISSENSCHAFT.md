@@ -2,7 +2,7 @@
 
 Dieses Dokument beschreibt, wie Form die Funktionen von Whoop mit Daten der Apple Watch nachbildet, welche Formeln dahinterstecken, auf welchen Studien sie beruhen und wo ihre Grenzen liegen. Jede Zahl im Code lässt sich hier zurückverfolgen.
 
-Stand: Oktober 2026.
+Stand: Dezember 2026.
 
 ---
 
@@ -433,7 +433,80 @@ Ab iOS 26 stellt Form über Apples AlarmKit einen echten Wecker, der auch im Lau
 
 ---
 
-## 14. Quellen
+## 14. Eigene Schlüsse (Erkenntnisse)
+
+Die App zeigt nicht nur Werte, sondern zieht Schlüsse. Es gibt drei Arten.
+
+### 14.1 Satz des Tages
+
+Oben auf „Heute" steht ein Satz, der Erholung, Vitalwerte, Training des Tages, Verletzung und Schlafschuld zusammenfasst. Die Reihenfolge ist fest: Krankheit schlägt alles, dann zwei oder mehr auffällige Vitalwerte, dann die Erholung (ab 67 hoch, 34 bis 66 mittel, darunter niedrig). Der Untertitel nennt immer die Messwerte dahinter.
+
+### 14.2 Regeln aus Studien
+
+| Regel | Wann sie anschlägt | Grundlage |
+|---|---|---|
+| Vitalwerte | mindestens ein Nachtwert mehr als 2 Standardabweichungen in ungünstiger Richtung, ab zwei Werten als Warnung | Mishra 2020, Quer 2021 |
+| HRV-Trend | 7-Tage-Schnitt außerhalb Mittelwert ± 0,5 SD aus 60 Tagen | Plews 2013, Javaloyes 2019 |
+| Schlafschuld | ab 5 Stunden, gewichtet über 14 Nächte | Van Dongen 2003 |
+| Regelmäßigkeit | SRI unter 72 (Hinweis) oder ab 85 (Lob) | Windred 2024, Phillips 2017 |
+| Langer Lauf | geplanter Lauf mehr als 10 % länger als der längste der letzten 30 Tage | Frandsen 2025 |
+| Intensität | unter 70 % der Laufzeit unter 82 % des Maximalpulses | Seiler 2010, Rosenblat 2025 |
+| Ausdauer | VO2max-Trend über 90 Tage, p < 0,05, mindestens 0,3 pro Monat, Ruhepuls-Trend als Gegenprobe | eigene Rechnung |
+| Kraft steht | rechnerisches Maximum in 4 Einheiten und mindestens 14 Tagen nicht über 1 % gestiegen | eigene Regel |
+| Muskel zu kurz | unter 5 direkte Sätze pro Woche über 4 Wochen, während ein anderer Muskel auf 6 oder mehr kommt | Schoenfeld 2017, Pelland 2024 |
+| Eiweiß | unter 1,4 oder ab 1,6 g pro kg, mindestens 4 vollständige Tage aus 14 | Morton 2018 |
+| Gewichtstempo | Verlust über 1 % pro Woche, bei Muskelaufbau Zunahme über 0,5 % pro Woche | Garthe 2011, Helms 2023, Mountjoy 2023 |
+| Schritte | unter 7.000 im Schnitt über 14 Tage | Paluch 2022 |
+
+Was die Studien hergeben und was nicht:
+
+- **Langer Lauf.** Frandsen et al. haben 5.205 Läufer mit 588.071 Läufen begleitet, 35 % verletzten sich. War ein Lauf 10 bis 30 % länger als der längste der 30 Tage davor, lag die Rate für Überlastungsverletzungen 64 % höher (HRR 1,64, 95 %-KI 1,31 bis 2,05), bei mehr als 100 % war sie mehr als doppelt so hoch (HRR 2,28). Der Vergleich von Woche zu Woche zeigte keinen Zusammenhang. Es ist eine Beobachtungsstudie, kein Experiment.
+- **Intensitätsverteilung.** Rosenblat et al. fanden in einer Netzwerk-Meta-Analyse keinen gesicherten Unterschied zwischen polarisiertem und anderem Training. Die App bewertet deshalb nur einen deutlich zu niedrigen lockeren Anteil und schreibt „Sicherheit mittel" dazu.
+- **Sätze pro Woche.** Mehr Volumen bringt mehr Muskelaufbau, mit abnehmendem Ertrag. Eine feste Obergrenze gibt es nicht. Die Schwelle von 5 Sätzen ist aus den Gruppen bei Schoenfeld (unter 5, 5 bis 9, ab 10) übernommen. Arme und Gesäß werden nicht bewertet, weil sie bei Grundübungen viel indirekt arbeiten.
+
+### 14.3 Echter Energieverbrauch
+
+Verbrauch = gegessene Energie − Gewichtsänderung pro Tag × 7.700 kcal/kg.
+
+- Gegessene Energie: Schnitt aller Tage mit mindestens 1.200 eingetragenen kcal aus den letzten 35 Tagen.
+- Gewichtsänderung: Steigung einer Ausgleichsgeraden durch alle Wiegungen im selben Zeitraum.
+- Voraussetzung: mindestens 14 Tage Essen, 20 Tage Spanne, 60 % der Tage eingetragen, 8 Wiegungen.
+- Unsicherheit: 1,96 × √(SE Essen² + (SE Steigung × 7.700)²). Über ± 600 kcal zeigt die App nichts.
+
+Hall und Chow haben gezeigt, dass tägliches Wiegen über mehr als 28 Tage nötig ist, um auf ± 300 kcal genau zu werden. Zwei Fehler kann die App nicht sehen: vergessene Einträge (Verbrauch wirkt zu niedrig) und Wasserschwankungen in den ersten Tagen einer Diät (Verbrauch wirkt zu hoch).
+
+### 14.4 Persönliche Muster
+
+Die App prüft acht feste Vermutungen an deinen letzten 90 Tagen:
+
+1. Schlafdauer und HRV
+2. Einschlafzeit und HRV
+3. Einschlafzeit und Ruhepuls
+4. Belastung am Vortag und HRV
+5. Belastung am Vortag und Ruhepuls
+6. Belastung am Vortag und Tiefschlaf
+7. Schritte am Vortag und Schlafdauer
+8. Abstand zwischen Training und Einschlafen und HRV
+
+So wird gerechnet:
+
+1. Mindestens 25 Tage, an denen beide Werte vorliegen.
+2. Aus beiden Reihen wird der lineare Trend entfernt. Sonst hängen zwei Werte nur deshalb zusammen, weil beide über Wochen steigen.
+3. Rangkorrelation nach Spearman. Sie ist unempfindlich gegen Ausreißer.
+4. Nachbartage ähneln sich. Die effektive Stichprobe wird deshalb verkleinert: n_eff = n · (1 − r₁ₓ·r₁ᵧ) / (1 + r₁ₓ·r₁ᵧ), mit r₁ als Korrelation zum Vortag (Bartlett).
+5. p-Wert über die Fisher-Transformation, für Spearman mit Faktor 1,06.
+6. Korrektur für mehrere Vergleiche nach Benjamini-Hochberg, Falschentdeckungsrate 10 %.
+7. Der Unterschied zwischen oberem und unterem Drittel muss eine Mindestgröße haben (HRV 2 ms, Ruhepuls 0,8 bpm, Tiefschlaf 5 min, Schlaf 12 min). Statistisch auffällig, aber egal, wird nicht gezeigt.
+
+Schlaf wird nie mit dem Erholungswert verglichen. Der Erholungswert enthält den Schlaf schon, der Zusammenhang wäre selbst gemacht.
+
+Automatische Tests prüfen, dass zwei unabhängige, träge Reihen in höchstens 9 % der Fälle bei p < 0,05 anschlagen und ein echter mittlerer Effekt in über 90 % der Fälle gefunden wird (`FormTests/`).
+
+Grenzen: Das sind Zusammenhänge, keine Ursachen. Harte Tage liegen oft auf denselben Wochentagen wie späte Abende, das kann die App nicht trennen. Der sicherste Test ist dein eigener: eine Woche ändern, dann vergleichen.
+
+---
+
+## 15. Quellen
 
 1. Altini M, Plews D (2021). What is behind changes in resting heart rate and heart rate variability? A large-scale analysis of longitudinal measurements acquired in free-living. *Sensors* 21(23):7932. https://www.mdpi.com/1424-8220/21/23/7932
 2. Arem H, et al. (2015). Leisure time physical activity and mortality: a detailed pooled analysis of the dose-response relationship. *JAMA Internal Medicine* 175(6):959–967.
@@ -482,3 +555,19 @@ Whoop-Funktionen: [What's new at WHOOP 2026](https://www.whoop.com/us/en/thelock
 Apple AlarmKit: [WWDC25 "Wake up to the AlarmKit API"](https://developer.apple.com/videos/play/wwdc2025/230/).
 
 Claude API: [Preise](https://platform.claude.com/docs/en/about-claude/pricing), [Streaming](https://platform.claude.com/docs/en/build-with-claude/streaming), [Prompt-Caching](https://platform.claude.com/docs/en/build-with-claude/prompt-caching), [Effort](https://platform.claude.com/docs/en/build-with-claude/effort).
+
+**Erkenntnisse (Abschnitt 14)**
+- Frandsen, J. S. B. et al. (2025). How much running is too much? Identifying high-risk running sessions in a 5200-person cohort study. *British Journal of Sports Medicine*, 59(17), 1203–1210. https://doi.org/10.1136/bjsports-2024-109380
+- Rosenblat, M. A. et al. (2025). Netzwerk-Meta-Analyse zu Intensitätsverteilungen. *Sports Medicine*, 55, 655–673. https://doi.org/10.1007/s40279-024-02149-3
+- Seiler, S. (2010). What is best practice for training intensity and duration distribution in endurance athletes? *International Journal of Sports Physiology and Performance*, 5(3), 276–291.
+- Pelland, J. C. et al. (2024). Meta-Regression zu Wochenvolumen und Frequenz im Krafttraining, 67 Studien. Preprint, SportRxiv.
+- Schoenfeld, B. J., Ogborn, D., Krieger, J. W. (2017). Dose-response relationship between weekly resistance training volume and increases in muscle mass. *Journal of Sports Sciences*, 35(11), 1073–1082.
+- Singer, A. et al. (2024). Satzpausen und Muskelaufbau, Meta-Analyse. *Frontiers in Sports and Active Living*, 6, 1429789.
+- Hall, K. D., Chow, C. C. (2011). Estimating changes in free-living energy intake and its confidence interval. *American Journal of Clinical Nutrition*, 94(1), 66–74. PMC3127505
+- Sanghvi, A. et al. (2015). Validation of an inexpensive and accurate mathematical method to measure long-term changes in free-living energy intake. *American Journal of Clinical Nutrition*. PMC4515869
+- Garthe, I. et al. (2011). Effect of two different weight-loss rates on body composition and strength and power-related performance in elite athletes. *International Journal of Sport Nutrition and Exercise Metabolism*, 21(2), 97–104.
+- Helms, E. R. et al. (2023). Kleiner und großer Energieüberschuss beim Muskelaufbau. *Sports Medicine Open*, 9.
+- Mountjoy, M. et al. (2023). IOC consensus statement on Relative Energy Deficiency in Sport (REDs). *British Journal of Sports Medicine*, 57(17), 1073–1097.
+- Javaloyes, A. et al. (2019). Training prescription guided by heart-rate variability in cycling. *International Journal of Sports Physiology and Performance*, 14(1), 23–32.
+- Morton, R. W. et al. (2018). Protein supplementation and resistance training, Meta-Analyse. *British Journal of Sports Medicine*, 52(6), 376–384.
+- Benjamini, Y., Hochberg, Y. (1995). Controlling the false discovery rate. *Journal of the Royal Statistical Society B*, 57(1), 289–300.
