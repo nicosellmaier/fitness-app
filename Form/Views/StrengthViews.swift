@@ -38,7 +38,7 @@ struct StrengthPageView: View {
                 } else {
                     RowGroup {
                         ForEach(Array(routines.enumerated()), id: \.element.id) { i, routine in
-                            NavigationLink { RoutineView(routineId: routine.id, onStart: { openSession = true }) } label: {
+                            NavigationLink { RoutineView(routineId: routine.id) } label: {
                                 ListRow(icon: "dumbbell.fill", color: Theme.lift, title: routine.name, subtitle: subtitle(routine, first: i == 0))
                             }
                         }
@@ -100,8 +100,8 @@ struct ActiveSessionRow: View {
 struct RoutineView: View {
     @Environment(DataStore.self) private var store
     let routineId: UUID
-    let onStart: () -> Void
     @State private var editing: Routine?
+    @State private var openSession = false
 
     var body: some View {
         if let routine = store.data.routines.first(where: { $0.id == routineId }) {
@@ -138,6 +138,7 @@ struct RoutineView: View {
             .navigationBarTitleDisplayMode(.large)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Bearbeiten") { editing = routine } } }
             .sheet(item: $editing) { r in RoutineEditor(routine: r) }
+            .fullScreenCover(isPresented: $openSession) { NavigationStack { SessionView() } }
         } else {
             ContentUnavailableView("Routine gelöscht", systemImage: "dumbbell")
         }
@@ -163,7 +164,7 @@ struct RoutineView: View {
             store.activeSession = Strength.makeSession(from: routine, sessions: store.data.sessions, restrictions: store.restrictions)
             store.saveActiveSession()
         }
-        onStart()
+        openSession = true
     }
 }
 

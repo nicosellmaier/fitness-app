@@ -38,10 +38,10 @@ struct TrainingView: View {
                 case .strength: StrengthPageView()
                 }
             }
-            .fullScreenCover(isPresented: $openSession) { NavigationStack { SessionView() } }
             .onAppear { openRequested() }
             .onChange(of: openSection) { _, _ in openRequested() }
         }
+        .fullScreenCover(isPresented: $openSession) { NavigationStack { SessionView() } }
     }
 
     private func openRequested() {
@@ -349,9 +349,9 @@ struct WorkoutDetailView: View {
         var tiles: [(String, String)] = []
         if let d = item.distance, d > 200 { tiles.append(("Distanz", Fmt.km(d))) }
         tiles.append(("Zeit", Fmt.clock(item.duration)))
-        if let p = item.pace, item.kind == .endurance { tiles.append(("Ø Pace", Fmt.pace(p) + " /km")) }
-        if let hr = item.avgHR { tiles.append(("Ø Puls", "\(Int(hr)) bpm")) }
-        if let mx = item.maxHR { tiles.append(("Max. Puls", "\(Int(mx)) bpm")) }
+        if let p = item.pace, item.kind == .endurance { tiles.append(("Tempo", Fmt.pace(p) + " /km")) }
+        if let hr = item.avgHR { tiles.append(("Puls", "\(Int(hr)) bpm")) }
+        if let mx = item.maxHR { tiles.append(("Höchster Puls", "\(Int(mx)) bpm")) }
         if let e = item.elevation, e > 1 { tiles.append(("Höhenmeter", "↑ \(Int(e)) m")) }
         if let k = item.energy { tiles.append(("Kalorien", "\(Int(k)) kcal")) }
         tiles.append(("Belastung", Fmt.num(Strain.workout(item, rhr: model.restingHR, maxHR: model.maxHR, female: model.female), 1)))

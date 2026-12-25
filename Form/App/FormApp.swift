@@ -38,6 +38,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var tab = UserDefaults.standard.integer(forKey: "startTab")
     @State private var briefing = false
+    @State private var findingsTask: Task<Void, Never>?
     private let shot = UserDefaults.standard.string(forKey: "shot") ?? ""
 
     /// Neue Nutzer (z. B. ein zweites iPhone) füllen beim ersten Start ihr Profil aus
@@ -143,15 +144,24 @@ struct RootView: View {
         }
         .onChange(of: store.data.injuries) { _, _ in afterChange() }
         .onChange(of: store.data.illness) { _, _ in afterChange() }
-        .onChange(of: store.data.sessions.count) { _, _ in syncModel(); model.updateFindings(store: store) }
-        .onChange(of: store.data.profile) { _, _ in syncModel(); model.updateFindings(store: store) }
-        .onChange(of: store.data.entries.count) { _, _ in model.updateFindings(store: store) }
-        .onChange(of: store.data.weightLog) { _, _ in model.updateFindings(store: store) }
-        .onChange(of: store.data.journal) { _, _ in model.updateFindings(store: store) }
+        .onChange(of: store.data.sessions.count) { _, _ in syncModel(); findingsSoon() }
+        .onChange(of: store.data.profile) { _, _ in syncModel(); findingsSoon() }
+        .onChange(of: store.data.entries.count) { _, _ in findingsSoon() }
+        .onChange(of: store.data.weightLog) { _, _ in findingsSoon() }
+        .onChange(of: store.data.journal) { _, _ in findingsSoon() }
         .onChange(of: store.data.sleepPrefs) { _, _ in afterChange() }
         .onChange(of: store.data.profile.bedtimeReminder) { _, _ in afterChange() }
         .onChange(of: store.data.reminders) { _, _ in afterChange() }
         .onChange(of: store.data.planPausedUntil) { _, _ in afterChange() }
+    }
+
+    /// Mehrere Eingaben hintereinander lösen nur eine Auswertung aus
+    private func findingsSoon() {
+        findingsTask?.cancel()
+        findingsTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            if !Task.isCancelled { model.updateFindings(store: store) }
+        }
     }
 
     /// Von Siri oder Kurzbefehlen angestoßen

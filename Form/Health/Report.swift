@@ -145,20 +145,20 @@ enum Reports {
             if abs(d) >= 5 { out.append("Erholung im Schnitt \(Fmt.num(a)), das sind \(d > 0 ? "+" : "−")\(Fmt.num(abs(d))) gegenüber der \(r.label) davor.") }
             else { out.append("Erholung stabil bei \(Fmt.num(a)) im Schnitt.") }
         }
-        if r.redDays >= 2 { out.append("\(r.redDays) rote Tage. Schau, ob Alkohol, späte Nächte oder ein Infekt dahinterstecken.") }
+        if r.redDays >= 2 { out.append("\(r.redDays) Tage mit niedriger Erholung. Häufige Gründe: Alkohol, kurze Nächte, ein Infekt oder viel Belastung.") }
         if let s = r.sleepAvg {
             let diff = s - r.sleepNeed
             if diff < -30 * 60 { out.append("Du hast im Schnitt \(Fmt.hm(abs(diff))) h weniger geschlafen als dein Bedarf. Das ist der größte Hebel.") }
             else { out.append("Schlaf passt: im Schnitt \(Fmt.hm(s)) h bei \(Fmt.hm(r.sleepNeed)) h Bedarf.") }
         }
         if let c = r.sleepConsistency {
-            if c > 60 { out.append("Deine Schlafmitte schwankt um \(Int(c)) Minuten. Gleichmäßigere Zeiten bringen oft mehr als eine Stunde extra Schlaf.") }
+            if c > 60 { out.append("Deine Schlafmitte schwankt um \(Int(c)) Minuten. Regelmäßige Zeiten hängen stärker mit der Gesundheit zusammen als die reine Dauer.") }
             else if c < 30 { out.append("Sehr regelmäßiger Schlafrhythmus (Schwankung \(Int(c)) min).") }
         }
         if r.strainPrev > 0 {
             let d = (r.strainAvg - r.strainPrev) / r.strainPrev
-            if d > 0.25 { out.append("Belastung \(Int(d * 100)) % höher als zuvor. Nach so einer Woche gehört eine ruhigere dazu.") }
-            else if d < -0.25 { out.append("Deutlich ruhigere Woche (Belastung \(Int(abs(d) * 100)) % niedriger). Gut als Erholungswoche, als Dauerzustand kostet es Fitness.") }
+            if d > 0.25 { out.append("Belastung \(Int(d * 100)) % höher als zuvor. Plan als Nächstes ruhiger.") }
+            else if d < -0.25 { out.append("Deutlich ruhigere Woche (Belastung \(Int(abs(d) * 100)) % niedriger). Gut als Erholungswoche.") }
         }
         if r.runKm > 0 { out.append("\(Fmt.num(r.runKm, 1)) km gelaufen in \(r.runCount) Läufen" + (r.runKmPrev > 0 ? " (davor \(Fmt.num(r.runKmPrev, 1)) km)." : ".")) }
         if r.strengthSessions.count > 0 {
