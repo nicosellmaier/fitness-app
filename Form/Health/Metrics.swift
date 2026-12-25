@@ -15,10 +15,10 @@ enum MetricKind: String, CaseIterable, Identifiable, Hashable {
         case .rhr: return "Ruhepuls"
         case .resp: return "Atemfrequenz"
         case .spo2: return "Blutsauerstoff"
-        case .temp: return "Handgelenk-Temperatur"
+        case .temp: return "Temperatur"
         case .vo2: return "VO2max"
         case .steps: return "Schritte"
-        case .exercise: return "Trainingsminuten"
+        case .exercise: return "Trainingszeit"
         case .weight: return "Gewicht"
         }
     }

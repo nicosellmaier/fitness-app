@@ -181,11 +181,12 @@ struct EnergyCard: View {
                 .chartYScale(domain: 0...105)
                 .chartYAxis(.hidden)
                 .chartXAxis {
-                    AxisMarks(values: .stride(by: .hour, count: 4)) { _ in
-                        AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).locale(Fmt.de))
+                    AxisMarks(values: .stride(by: .hour, count: 4)) { v in
+                        AxisValueLabel { Text(Fmt.hour(v.as(Date.self))) }
                     }
                 }
-                .frame(height: 150)
+                .frame(height: 160)
+                .padding(.top, 14)
                 HStack(spacing: 8) {
                     ForEach(steps) { s in
                         VStack(alignment: .leading, spacing: 1) {

@@ -30,7 +30,7 @@ struct StressView: View {
                                 }
                                 AxisMarks(values: [1, 2]) { _ in AxisGridLine() }
                             }
-                            .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 4)) { _ in AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).locale(Fmt.de)) } }
+                            .chartXAxis { AxisMarks(values: .stride(by: .hour, count: 3)) { v in AxisValueLabel { Text(Fmt.hour(v.as(Date.self))) } } }
                             .frame(height: 170)
                         }
                     }

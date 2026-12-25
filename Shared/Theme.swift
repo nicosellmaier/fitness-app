@@ -64,6 +64,9 @@ enum Fmt {
         d.formatted(Date.FormatStyle(date: .omitted, time: .shortened).locale(de))
     }
 
+    /// Volle Stunde für Diagrammachsen
+    static func hour(_ d: Date?) -> String { d.map { "\(Calendar.current.component(.hour, from: $0))" } ?? "" }
+
     static func day(_ d: Date) -> String {
         d.formatted(Date.FormatStyle().weekday(.wide).day().month(.wide).locale(de))
     }

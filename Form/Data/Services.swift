@@ -49,6 +49,8 @@ final class RestTimer {
             return
         }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        // Reste einer früheren Sitzung beenden, sonst zeigt die Dynamic Island die alte Pause
+        for old in Activity<RestTimerAttributes>.activities { Task { await old.end(nil, dismissalPolicy: .immediate) } }
         activity = try? Activity.request(attributes: RestTimerAttributes(sessionName: session), content: content, pushType: nil)
     }
 

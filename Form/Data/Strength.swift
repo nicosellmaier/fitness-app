@@ -24,6 +24,15 @@ enum Strength {
         return out
     }
 
+    /// Schnitt der Sätze pro Woche über die letzten 4 Wochen, kürzere Zeiträume zählen anteilig
+    static func weeklySets(_ sessions: [StrengthSession], now: Date = .now) -> [MuscleGroup: Double] {
+        let from = Calendar.current.addDays(-28, to: now)
+        let recent = sessions.filter { $0.start >= from }
+        guard let first = recent.map(\.start).min() else { return [:] }
+        let weeks: Double = max(1, min(4, now.timeIntervalSince(first) / 604_800))
+        return setsPerMuscle(recent, from: from).mapValues { Double($0) / weeks }
+    }
+
     /// Geschätztes Maximalgewicht für eine Wiederholung (Epley)
     static func oneRM(_ w: Double, _ reps: Int) -> Double {
         guard w > 0, reps > 0 else { return 0 }

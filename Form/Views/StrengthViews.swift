@@ -225,12 +225,8 @@ struct MuscleVolumeView: View {
     @Environment(DataStore.self) private var store
 
     var body: some View {
-        let cal = Calendar.current
-        let from = cal.addDays(-28, to: .now)
-        let recent = store.data.sessions.filter { $0.start >= from }
-        let weeks: Double = max(1, min(4, Date.now.timeIntervalSince(recent.map(\.start).min() ?? .now) / 604_800))
-        let sum = Strength.setsPerMuscle(recent, from: from)
-        let rows: [(MuscleGroup, Double)] = MuscleGroup.allCases.compactMap { g in (sum[g] ?? 0) > 0 ? (g, Double(sum[g] ?? 0) / weeks) : nil }.sorted { $0.1 > $1.1 }
+        let sets = Strength.weeklySets(store.data.sessions)
+        let rows: [(MuscleGroup, Double)] = MuscleGroup.allCases.compactMap { g in sets[g].map { (g, $0) } }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Schnitt pro Woche, letzte 4 Wochen").font(.subheadline).foregroundStyle(Theme.muted).padding(.horizontal, 4)

@@ -377,7 +377,7 @@ extension View {
 
     /// Haupttaste am unteren Rand, Inhalt scrollt darunter durch
     func bottomBar() -> some View {
-        padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity).background(.bar)
+        padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity).background(Theme.bg)
     }
 
     func screenBackground(_ glow: Color = Theme.accent) -> some View {

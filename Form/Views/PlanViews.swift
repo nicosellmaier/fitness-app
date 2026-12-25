@@ -176,7 +176,7 @@ struct WeekVolume: View {
                         .cornerRadius(3)
                 }
                 .chartYAxis { AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) }
-                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) { _ in AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Fmt.de)) } }
+                .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated).locale(Fmt.de), centered: false) } }
                 .frame(height: 140)
             }
         }

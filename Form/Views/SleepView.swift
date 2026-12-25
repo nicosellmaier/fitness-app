@@ -94,9 +94,9 @@ struct SleepView: View {
                 }
                 .chartYScale(domain: ["Wach", "REM", "Kern", "Tief"])
                 .chartXAxis {
-                    AxisMarks(values: .stride(by: .hour, count: 2)) { _ in
+                    AxisMarks(values: .stride(by: .hour, count: 2)) { v in
                         AxisGridLine()
-                        AxisValueLabel(format: .dateTime.hour(.twoDigits(amPM: .omitted)).locale(Fmt.de))
+                        AxisValueLabel { Text(Fmt.hour(v.as(Date.self)) + " Uhr") }
                     }
                 }
                 .frame(height: 150)

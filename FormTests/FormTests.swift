@@ -176,3 +176,16 @@ final class FindingTests: XCTestCase {
         XCTAssertTrue(v.reason.contains("12 ms unter"))
     }
 }
+
+final class StrengthTests: XCTestCase {
+    /// 12 Sätze Brust in 2 Wochen sind 6 pro Woche, nicht 3
+    func testWeeklySetsShortHistory() {
+        let now = Date.now
+        func s(_ back: Int) -> StrengthSession {
+            StrengthSession(routineId: nil, name: "T", start: Calendar.current.addDays(-back, to: now),
+                            exercises: [SessionExercise(exerciseId: "bench", repMin: 6, repMax: 10, sets: (0..<6).map { _ in SetEntry(weight: 60, reps: 8, done: true) })])
+        }
+        XCTAssertEqual(Strength.weeklySets([s(14), s(7)], now: now)[.chest] ?? 0, 6, accuracy: 0.05)
+        XCTAssertTrue(Strength.weeklySets([], now: now).isEmpty)
+    }
+}

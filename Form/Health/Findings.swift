@@ -464,10 +464,10 @@ enum FindingEngine {
         let from = cal.addDays(-28, to: i.now)
         let recent = i.sessions.filter { $0.start >= from }
         guard recent.count >= 6, let first = recent.map(\.start).min(), i.now.timeIntervalSince(first) >= 20 * 86400 else { return nil }
-        let sets = Strength.setsPerMuscle(recent, from: from)
+        let sets = Strength.weeklySets(i.sessions, now: i.now)
         // Arme und Gesäß bekommen bei Zug-, Druck- und Beinübungen viel indirekte Arbeit und zählen hier nicht
         let groups: [MuscleGroup] = [.chest, .back, .shoulders, .quads, .hamstrings, .calves]
-        let weekly: [(MuscleGroup, Double)] = groups.map { ($0, Double(sets[$0] ?? 0) / 4) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.label < $1.0.label }
+        let weekly: [(MuscleGroup, Double)] = groups.map { ($0, sets[$0] ?? 0) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.label < $1.0.label }
         guard let low = weekly.last, let high = weekly.first, low.1 < 5, high.1 >= 6 else { return nil }
         let shown = Array(weekly.prefix(3)) + [low]
         return Finding(id: "muscle-gap", area: .strength, tone: .act,
