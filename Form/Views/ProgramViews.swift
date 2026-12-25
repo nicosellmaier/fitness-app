@@ -52,7 +52,7 @@ struct ProgramDetailView: View {
             Button(added ? "Übernommen" : "Programm übernehmen") { confirm = true }
                 .buttonStyle(.main).disabled(added)
                 .sensoryFeedback(.success, trigger: added)
-                .padding(.horizontal, 20).padding(.vertical, 10)
+                .bottomBar()
         }
         .navigationTitle(program.name)
         .navigationBarTitleDisplayMode(.large)

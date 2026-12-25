@@ -62,7 +62,7 @@ struct PlanOverview: View {
                 }
                 .buttonStyle(.press)
             }
-            if let last = plan.log.first, Calendar.current.dateComponents([.day], from: last.date, to: .now).day ?? 9 < 3 {
+            if let last = plan.log.first(where: { !$0.text.hasPrefix("Plan erstellt") }), Calendar.current.dateComponents([.day], from: last.date, to: .now).day ?? 9 < 3 {
                 Verdict(text: "Angepasst: \(last.text)", color: Theme.accent).padding(.horizontal, 4)
             }
             SectionHeader("Diese Woche")
@@ -403,7 +403,7 @@ struct RunDetailView: View {
         .safeAreaInset(edge: .bottom) {
             if canSend {
                 Button { showPreview = true } label: { Label("An Apple Watch senden", systemImage: "applewatch") }
-                    .buttonStyle(.main).padding(.horizontal, 20).padding(.vertical, 10)
+                    .buttonStyle(.main).bottomBar()
             }
         }
         .navigationTitle(run.title)

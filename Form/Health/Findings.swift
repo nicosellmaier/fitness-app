@@ -471,7 +471,7 @@ enum FindingEngine {
         guard let low = weekly.last, let high = weekly.first, low.1 < 5, high.1 >= 6 else { return nil }
         let shown = Array(weekly.prefix(3)) + [low]
         return Finding(id: "muscle-gap", area: .strength, tone: .act,
-                       title: "\(low.0.label) kommt zu kurz",
+                       title: "Zu wenig Training für \(low.0.label)",
                        text: "Im Schnitt \(Fmt.num(low.1, 1)) Sätze pro Woche, \(high.0.label) dagegen \(Fmt.num(high.1, 1)). Die ersten zusätzlichen Sätze bringen am meisten, danach flacht der Nutzen ab.",
                        action: "Zwei bis drei Sätze pro Woche für \(low.0.label) ergänzen.",
                        chart: .bars(shown.map { FindingBar(label: $0.0.label, value: $0.1, text: Fmt.num($0.1, 1), highlight: $0.0 == low.0) }),
@@ -543,7 +543,7 @@ enum FindingEngine {
 
     static func energy(_ i: FindingInput) -> Finding? {
         guard let e = balance(i), e.margin < 600, e.expenditure > 1200, e.expenditure < 6000 else { return nil }
-        var text = "Du hast im Schnitt \(Fmt.num(e.intake)) kcal gegessen, dein Gewicht hat sich dabei um \(e.kgPerWeek >= 0 ? "+" : "−")\(Fmt.num(abs(e.kgPerWeek), 2)) kg pro Woche verändert. Daraus ergibt sich dein echter Verbrauch, genauer als jede Formel."
+        var text = "Du hast im Schnitt \(Fmt.num(e.intake)) kcal gegessen, dein Gewicht hat sich dabei um \(e.kgPerWeek >= 0 ? "+" : "−")\(Fmt.num(abs(e.kgPerWeek), 2)) kg pro Woche verändert. Daraus folgt dein echter Verbrauch. Das ist meist genauer als eine Formel, die nur Größe und Gewicht kennt."
         var bars = [FindingBar(label: "Gegessen", value: e.intake, text: Fmt.num(e.intake)),
                     FindingBar(label: "Verbraucht", value: e.expenditure, text: Fmt.num(e.expenditure), highlight: true)]
         if let t = i.targetKcal {
@@ -656,23 +656,23 @@ enum FindingEngine {
 
         add("sleep-hrv", .sleep, pairs { n, d in (n.asleep / 3600, hrvOf(d)) },
             low: { "Unter \(Fmt.hm($0 * 3600)) h" }, high: { "Über \(Fmt.hm($0 * 3600)) h" }, outcome: "HRV", unit: "ms", better: true, min: 2,
-            title: { $0 ? "Mehr Schlaf hebt deine HRV" : "Lange Nächte senken deine HRV" },
+            title: { $0 ? "In langen Nächten ist deine HRV höher" : "In langen Nächten ist deine HRV niedriger" },
             action: { $0 ? "Plane vor harten Tagen bewusst die längere Nacht." : "Ausschlafen kommt bei dir oft nach harten Tagen. Achte auf die Belastung davor." })
         add("bed-hrv", .sleep, pairs { n, d in (Analytics.noonMinutes(n.fellAsleep), hrvOf(d)) },
             low: { "Vor \(clock($0)) Uhr" }, high: { "Nach \(clock($0)) Uhr" }, outcome: "HRV", unit: "ms", better: true, min: 2,
-            title: { $0 ? "Spätes Einschlafen schadet deiner HRV nicht" : "Spät ins Bett kostet dich HRV" },
-            action: { $0 ? nil : "Früher schlafen lohnt sich bei dir messbar, auch bei gleicher Dauer." })
+            title: { $0 ? "Nach spätem Einschlafen ist deine HRV höher" : "Nach spätem Einschlafen ist deine HRV niedriger" },
+            action: { $0 ? nil : "Teste es: zwei Wochen lang 30 Minuten früher schlafen und den Wert vergleichen." })
         add("bed-rhr", .sleep, pairs { n, d in (Analytics.noonMinutes(n.fellAsleep), d.rhr) },
             low: { "Vor \(clock($0)) Uhr" }, high: { "Nach \(clock($0)) Uhr" }, outcome: "Ruhepuls", unit: "bpm", digits: 1, better: false, min: 0.8,
-            title: { $0 ? "Spät ins Bett hebt deinen Ruhepuls" : "Spätes Einschlafen hebt deinen Ruhepuls nicht" },
+            title: { $0 ? "Nach spätem Einschlafen ist dein Ruhepuls höher" : "Nach spätem Einschlafen ist dein Ruhepuls niedriger" },
             action: { $0 ? "Halte deine Bettzeit auch am Wochenende in einem Fenster von einer Stunde." : nil })
         add("strain-hrv", .recovery, pairs { n, d in (strain[prev(n)], hrvOf(d)) },
             low: { "Unter \(Fmt.num($0, 1))" }, high: { "Über \(Fmt.num($0, 1))" }, outcome: "HRV am nächsten Morgen", unit: "ms", better: true, min: 2,
-            title: { $0 ? "Harte Tage steckst du gut weg" : "Harte Tage drücken deine HRV am nächsten Morgen" },
-            action: { $0 ? "Du verträgst deine aktuelle Belastung. Eine leichte Steigerung ist drin." : "Lege nach harten Tagen einen lockeren. So fällt die nächste harte Einheit in einen erholten Tag." })
+            title: { $0 ? "Nach harten Tagen ist deine HRV höher" : "Nach harten Tagen ist deine HRV niedriger" },
+            action: { $0 ? "Du verträgst deine aktuelle Belastung gut." : "Lege nach harten Tagen einen lockeren. So fällt die nächste harte Einheit in einen erholten Tag." })
         add("strain-rhr", .recovery, pairs { n, d in (strain[prev(n)], d.rhr) },
             low: { "Unter \(Fmt.num($0, 1))" }, high: { "Über \(Fmt.num($0, 1))" }, outcome: "Ruhepuls am nächsten Tag", unit: "bpm", digits: 1, better: false, min: 0.8,
-            title: { $0 ? "Nach harten Tagen steigt dein Ruhepuls" : "Harte Tage lassen deinen Ruhepuls kalt" },
+            title: { $0 ? "Nach harten Tagen ist dein Ruhepuls höher" : "Nach harten Tagen ist dein Ruhepuls niedriger" },
             action: { $0 ? "Ein erhöhter Ruhepuls am Tag danach ist bei dir normal. Bleibt er zwei Tage oben, Pause." : nil })
         add("strain-deep", .sleep, pairs { n, _ in (strain[prev(n)], n.hasStages ? n.time(.deep) / 60 : nil) },
             low: { "Unter \(Fmt.num($0, 1))" }, high: { "Über \(Fmt.num($0, 1))" }, outcome: "Tiefschlaf", unit: "min", better: true, min: 5,
@@ -680,12 +680,12 @@ enum FindingEngine {
             action: { $0 ? nil : "Trainiere an harten Tagen früher und iss danach genug." })
         add("steps-sleep", .sleep, pairs { n, _ in (i.steps[prev(n)], n.asleep / 60) },
             low: { "Unter \(Fmt.num($0))" }, high: { "Über \(Fmt.num($0))" }, outcome: "Schlafdauer", unit: "min", better: true, min: 12,
-            title: { $0 ? "Aktive Tage bringen dir mehr Schlaf" : "Nach sehr aktiven Tagen schläfst du kürzer" },
+            title: { $0 ? "Nach aktiven Tagen schläfst du länger" : "Nach aktiven Tagen schläfst du kürzer" },
             action: { $0 ? "An Büro- und Lerntagen lohnt ein Spaziergang doppelt." : nil })
         add("late-training", .sleep, pairs { n, d in (gap(n), hrvOf(d)) },
             low: { "Unter \(Fmt.num($0, 1)) h davor" }, high: { "Über \(Fmt.num($0, 1)) h davor" }, outcome: "HRV", unit: "ms", better: true, min: 2,
-            title: { $0 ? "Spätes Training kostet dich HRV in der Nacht" : "Spätes Training stört deine Nacht nicht" },
-            action: { $0 ? "Harte Einheiten möglichst vor dem späten Nachmittag." : "Du kannst abends trainieren, ohne dass die Erholung leidet." })
+            title: { $0 ? "Nach spätem Training ist deine HRV niedriger" : "Nach spätem Training ist deine HRV höher" },
+            action: { $0 ? "Teste es: harte Einheiten zwei Wochen lang früher am Tag." : "Abends trainieren passt für dich." })
 
         let res = c.map { Stats.association($0.x, $0.y) }
         let keep = Stats.benjaminiHochberg(res.map { $0?.p ?? 1 }, q: 0.10)
@@ -722,7 +722,7 @@ enum FindingEngine {
             return Finding(id: "journal-" + j.behavior, area: .recovery, tone: .pattern,
                            title: "\(j.label): \(up ? "+" : "−")\(Fmt.num(abs(j.diff))) Punkte Erholung",
                            text: "Am Morgen nach Tagen mit „\(j.label)“ ist deine Erholung im Schnitt \(Fmt.num(abs(j.diff))) Punkte \(up ? "höher" : "niedriger"). Mit 95 % Sicherheit liegt der Unterschied zwischen \(Fmt.num(min(abs(j.low), abs(j.high)))) und \(Fmt.num(max(abs(j.low), abs(j.high)))) Punkten.",
-                           action: up ? "Mach es öfter, vor allem vor harten Tagen." : "Vor wichtigen Einheiten weglassen.",
+                           action: up ? "Baue es vor harten Tagen bewusst ein." : "Lass es vor wichtigen Einheiten weg.",
                            certainty: min(j.yes, j.no) >= 12 ? .high : .medium,
                            basis: "Dein Journal: \(j.yes)-mal ja, \(j.no)-mal nein in 90 Tagen, Welch-Test.",
                            weight: 45 + abs(j.diff))

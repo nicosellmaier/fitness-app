@@ -159,7 +159,7 @@ struct EnergyCard: View {
         let pts = model.energyToday
         let steps = model.planSteps.filter { ["Morgenhoch", "Nachmittagstief", "Abendhoch"].contains($0.title) }
         if pts.isEmpty {
-            Text("Noch zu wenig Schlafdaten für deine Energiekurve.").font(.footnote).foregroundStyle(Theme.muted)
+            Text(model.nights.count >= 7 ? "Die Kurve erscheint nach dem Aufwachen." : "Noch zu wenig Schlafdaten für deine Energiekurve.").font(.footnote).foregroundStyle(Theme.muted)
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 Chart {

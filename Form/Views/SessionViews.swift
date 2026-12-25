@@ -655,7 +655,7 @@ struct SessionSummaryView: View {
             }
             .screenBackground()
             .safeAreaInset(edge: .bottom) {
-                Button("Fertig") { dismiss() }.buttonStyle(.main).padding(.horizontal, 20).padding(.vertical, 10)
+                Button("Fertig") { dismiss() }.buttonStyle(.main).bottomBar()
             }
         }
         .interactiveDismissDisabled(false)

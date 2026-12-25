@@ -29,7 +29,7 @@ struct MetricDetailView: View {
                 chartCard(shown, raw: pts)
                 if let v = verdict(all) { Verdict(text: v.0, color: v.1).padding(.horizontal, 4) }
                 facts(pts)
-                if range >= 30, pts.count >= 14 { weekdayCard(pts) }
+                if range >= 30, pts.count >= 14, kind.higherIsBetter != nil { weekdayCard(pts) }
                 RowGroup {
                     NavigationLink { MetricDaysView(kind: kind, points: all) } label: { ListRow(title: "Alle Tage", value: "\(all.count)") }
                 }
@@ -134,7 +134,7 @@ struct MetricDetailView: View {
         .chartXAxis {
             AxisMarks(values: .automatic(desiredCount: 5)) { _ in
                 AxisGridLine().foregroundStyle(Theme.line)
-                AxisValueLabel(format: range > 30 ? .dateTime.month(.abbreviated).day() : .dateTime.day().month(.defaultDigits))
+                AxisValueLabel(format: range > 30 ? .dateTime.day().month(.abbreviated).locale(Fmt.de) : .dateTime.day().month(.defaultDigits).locale(Fmt.de))
             }
         }
         .chartYAxis {

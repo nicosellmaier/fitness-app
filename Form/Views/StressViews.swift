@@ -18,7 +18,7 @@ struct StressView: View {
                     .padding(.horizontal, 4)
                     Card {
                         VStack(alignment: .leading, spacing: 12) {
-                            Text("Verlauf heute").font(.subheadline.weight(.semibold))
+                            Text(s.points.count < 3 ? "Heute noch keine Werte" : "Verlauf heute").font(.subheadline.weight(.semibold))
                             Chart(s.points) { p in
                                 LineMark(x: .value("Zeit", p.date), y: .value("Stress", p.level))
                                     .foregroundStyle(Theme.lift).lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round)).interpolationMethod(.monotone)

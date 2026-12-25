@@ -150,13 +150,12 @@ struct TodayWidgetView: View {
                             Text("Kein Lauf geplant").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text)
                         }
                     }
-                    HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
                         if let k = s.kcalLeft, fresh {
                             mini(icon: "fork.knife", text: k >= 0 ? "\(k) kcal übrig" : "\(-k) kcal drüber", color: Theme.food)
                         }
                         if let b = s.bedtime {
-                            mini(icon: "bed.double.fill", text: b.formatted(date: .omitted, time: .shortened)
-                                 + (s.wake.map { " → " + $0.formatted(date: .omitted, time: .shortened) } ?? ""), color: Theme.sleep)
+                            mini(icon: "bed.double.fill", text: Fmt.time(b) + (s.wake.map { ", Wecker " + Fmt.time($0) } ?? ""), color: Theme.sleep)
                         }
                     }
                 }

@@ -25,6 +25,7 @@ struct TodayView: View {
             }
             .screenBackground()
             .refreshable { await model.load() }
+            .shotScroll()
             .navigationTitle("Heute")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -219,7 +220,11 @@ extension TrainingPlan {
         if r.type == .cross { return "Rad, Schwimmen oder Crosstrainer" }
         let km: Double = paces.totalMeters(r.structure) / 1000
         guard km > 0 else { return r.type.label }
-        return "\(Fmt.num(km, 1)) km, etwa \(Fmt.clock(paces.totalSeconds(r.structure)))"
+        // Steht die Distanz schon im Titel, nicht wiederholen
+        var parts = r.title.contains("km") && !r.type.isQuality ? [] : [Fmt.num(km, 1) + " km"]
+        parts.append("etwa \(Int((paces.totalSeconds(r.structure) / 60).rounded())) min")
+        if let z = r.structure.blocks.first?.work.zone, !r.type.isQuality, z == .easy || z == .long { parts.append(paces.label(z)) }
+        return parts.joined(separator: ", ").capitalizedFirst
     }
 }
 

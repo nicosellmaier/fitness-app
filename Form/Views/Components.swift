@@ -370,6 +370,16 @@ struct Verdict: View {
 }
 
 extension View {
+    /// Nur für Screenshot-Läufe: Seite von unten zeigen
+    @ViewBuilder func shotScroll() -> some View {
+        if UserDefaults.standard.string(forKey: "shot") == "bottom" { defaultScrollAnchor(.bottom) } else { self }
+    }
+
+    /// Haupttaste am unteren Rand, Inhalt scrollt darunter durch
+    func bottomBar() -> some View {
+        padding(.horizontal, 20).padding(.vertical, 10).frame(maxWidth: .infinity).background(.bar)
+    }
+
     func screenBackground(_ glow: Color = Theme.accent) -> some View {
         self.scrollContentBackground(.hidden).background(Theme.bg.ignoresSafeArea())
     }

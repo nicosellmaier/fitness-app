@@ -142,27 +142,19 @@ struct CycleView: View {
                     Text("Letzte Zyklen").font(.subheadline.weight(.semibold))
                     Spacer()
                     if let sd = c.regularity {
-                        Text(sd <= 2 ? "sehr regelmäßig" : sd <= 4 ? "regelmäßig" : "schwankend")
+                        Text(sd <= 2 ? "Sehr regelmäßig" : sd <= 4 ? "Regelmäßig" : "Schwankend")
                             .font(.caption.weight(.semibold)).foregroundStyle(sd <= 4 ? Theme.good : Theme.warn)
                     }
                 }
                 Chart(recs.filter { $0.length != nil }) { r in
-                    BarMark(x: .value("Start", Fmt.shortDay(r.start)), y: .value("Tage", r.length ?? 0))
-                        .foregroundStyle(pink.opacity(0.8)).cornerRadius(4)
-                        .annotation(position: .top) { Text("\(r.length ?? 0)").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.soft) }
-                    RuleMark(y: .value("Schnitt", c.length)).foregroundStyle(Theme.soft.opacity(0.5)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                    BarMark(x: .value("Start", r.start.formatted(Date.FormatStyle().day().month(.abbreviated).locale(Fmt.de))), y: .value("Tage", r.length ?? 0), width: .ratio(0.5))
+                        .foregroundStyle(pink.opacity(0.5)).cornerRadius(4)
+                        .annotation(position: .top) { Text("\(r.length ?? 0)").font(.footnote.weight(.semibold)) }
                 }
-                .chartYScale(domain: 15...45)
-                .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.system(size: 9)) } }
+                .chartYScale(domain: 0...max(35, (recs.compactMap(\.length).max() ?? 30) + 6))
+                .chartYAxis(.hidden)
+                .chartXAxis { AxisMarks { _ in AxisValueLabel().font(.caption) } }
                 .frame(height: 130)
-                ForEach(recs) { r in
-                    HStack {
-                        Text(Fmt.shortDay(r.start)).font(.subheadline)
-                        Spacer()
-                        Text("\(r.periodDays) Tage Periode").font(.caption).foregroundStyle(Theme.muted)
-                        Text(r.length.map { "\($0) Tage" } ?? "läuft").font(.subheadline.weight(.semibold)).frame(minWidth: 60, alignment: .trailing)
-                    }
-                }
             }
         }
     }

@@ -63,7 +63,7 @@ struct RootView: View {
                 NavigationStack { SessionView() }
                     .task {
                         guard shot == "rest", !timer.running else { return }
-                        timer.start(seconds: 105, exercise: "Bankdrücken", nextSet: "Satz 3/3", target: "77,5 kg × 10", session: "Oberkörper")
+                        timer.start(seconds: 105, exercise: "Bankdrücken", nextSet: "Satz 3 von 3", target: "77,5 kg × 10", session: "Oberkörper")
                     }
             } else if shot == "healthspan" {
                 NavigationStack { HealthspanView() }
@@ -111,6 +111,20 @@ struct RootView: View {
                 NavigationStack { FindingsView() }
             } else if shot.hasPrefix("finding-"), let f = model.findings.first(where: { $0.id.hasPrefix(String(shot.dropFirst(8))) }) {
                 NavigationStack { FindingDetailView(finding: f) }
+            } else if shot == "willkommen" {
+                OnboardingView()
+            } else if shot == "routine", let r = store.data.routines.first {
+                NavigationStack { RoutineView(routineId: r.id) }
+            } else if shot == "meal" {
+                NavigationStack { MealView(meal: .breakfast, day: .now) }
+            } else if shot == "metrics" {
+                NavigationStack { AllMetricsView() }
+            } else if shot == "target" {
+                NavigationStack { TargetView(targets: store.nutritionTargets(model: model, day: .now)) }
+            } else if shot == "weeks" {
+                NavigationStack { UpcomingWeeksView() }
+            } else if shot == "muscles" {
+                NavigationStack { MuscleVolumeView() }
             } else if shot == "running" {
                 NavigationStack { RunningHomeView() }
             } else if shot == "strength" {

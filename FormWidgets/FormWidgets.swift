@@ -102,9 +102,9 @@ struct RestTimerLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: "dumbbell.fill").foregroundStyle(Theme.accent)
             } compactTrailing: {
-                Text(timerInterval: restCountdown(st), countsDown: true)
+                Text(timerInterval: restCountdown(st), countsDown: true, showsHours: false)
                     .monospacedDigit().font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
-                    .frame(maxWidth: 46)
+                    .multilineTextAlignment(.trailing).frame(width: 40)
             } minimal: {
                 Image(systemName: "timer").foregroundStyle(Theme.accent)
             }

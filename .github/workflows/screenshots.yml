@@ -62,6 +62,9 @@ jobs:
           xcrun simctl install "$UDID" build/Build/Products/Debug-iphonesimulator/Form.app
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryLevel 100 --cellularBars 4 || true
           mkdir -p shots
+          # Uhrzeit in der App auf 14 Uhr stellen, damit der Tag Daten hat
+          O=$((14 - 10#$(date -u +%H)))
+          if [ $O -ge 0 ]; then export SIMCTL_CHILD_TZ="Etc/GMT-$O"; else export SIMCTL_CHILD_TZ="Etc/GMT+${O#-}"; fi
           shoot () {
             xcrun simctl launch --terminate-running-process "$UDID" de.nicosellmaier.form \
               -demo YES -seedDemo YES -startTab "$2" -shot "$3" -trainingSeg "${4:-0}" > /dev/null
@@ -72,6 +75,10 @@ jobs:
           shoot 02-training 1 none
           shoot 03-ernaehrung 2 none
           shoot 04-koerper 3 none
+          shoot 01b-heute-unten 0 bottom
+          shoot 02b-training-unten 1 bottom
+          shoot 03b-ernaehrung-unten 2 bottom
+          shoot 04b-koerper-unten 3 bottom
           shoot 05-profil 0 me
           shoot 06-erkenntnisse 0 findings
           shoot 07-muster 0 finding-assoc
@@ -106,6 +113,13 @@ jobs:
           shoot 36-widgets 0 widgets
           shoot 37-satzpause-widget 0 widgets2
           shoot 38-energie 0 finding-energy
+          shoot 39-willkommen 0 willkommen
+          shoot 39b-routine 0 routine
+          shoot 39c-mahlzeit 0 meal
+          shoot 39d-messwerte 0 metrics
+          shoot 39e-kalorienziel 0 target
+          shoot 39f-wochen 0 weeks
+          shoot 39g-muskeln 0 muscles
           shoot 40-verletzung 0 injury
           shoot 41-heute-verletzt 0 none
           shoot 42-training-verletzt 1 none

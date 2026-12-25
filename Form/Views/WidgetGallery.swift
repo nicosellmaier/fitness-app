@@ -46,7 +46,7 @@ struct WidgetGallery: View {
     }
 
     private var sampleRest: RestTimerAttributes.ContentState {
-        RestTimerAttributes.ContentState(endsAt: .now.addingTimeInterval(84), total: 120, exercise: "Bankdrücken", nextSet: "Satz 3/3", target: "77,5 kg × 10")
+        RestTimerAttributes.ContentState(endsAt: .now.addingTimeInterval(84), total: 120, exercise: "Bankdrücken", nextSet: "Satz 3 von 3", target: "77,5 kg × 10")
     }
 
     private func label(_ t: String) -> some View {

@@ -172,7 +172,7 @@ enum WidgetBridge {
             }
             s.week = week.sorted { $0.date < $1.date }
             s.weekKmPlanned = weekRuns.reduce(0) { $0 + paces.totalMeters($1.structure) / 1000 }
-            s.weekKmDone = weekRuns.filter { $0.status == .done }.reduce(0) { $0 + ($1.actualMeters ?? 0) / 1000 }
+            s.weekKmDone = model.workouts.filter { $0.start >= ws && $0.activity == .running }.compactMap(\.distance).reduce(0, +) / 1000
             if let ph = plan.phase(on: today) {
                 let n = (cal.dateComponents([.day], from: plan.phases.first?.start ?? ws, to: today).day ?? 0) / 7 + 1
                 s.phase = "\(ph.name) · Woche \(n)"

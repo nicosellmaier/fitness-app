@@ -24,6 +24,7 @@ struct HealthView: View {
             }
             .screenBackground()
             .refreshable { await model.load() }
+            .shotScroll()
             .navigationTitle("Körper")
         }
     }

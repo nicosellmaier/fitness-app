@@ -84,7 +84,7 @@ struct WeeklyReportView: View {
         let d = r.recoveryAvg.flatMap { a in r.recoveryPrev.map { a - $0 } }
         return Card {
             VStack(alignment: .leading, spacing: 12) {
-                title("Erholung", r.recoveryAvg.map { Fmt.num($0) }, d.map { signed($0) }, (d ?? 0) >= 0 ? Theme.good : Theme.warn)
+                title("Erholung", r.recoveryAvg.map { Fmt.num($0) }, d.flatMap { abs($0) < 1 ? nil : signed($0) }, (d ?? 0) >= 0 ? Theme.good : Theme.warn)
                 if !r.strainDays.isEmpty {
                     Chart(r.strainDays, id: \.0) { d in
                         if let s = d.2 {
@@ -142,7 +142,7 @@ struct WeeklyReportView: View {
         let d = r.sleepAvg.flatMap { a in r.sleepPrev.map { (a - $0) / 60 } }
         return Card {
             VStack(alignment: .leading, spacing: 12) {
-                title("Schlaf", r.sleepAvg.map { Fmt.hm($0) + " h" }, d.map { signed($0) + " min" }, (d ?? 0) >= 0 ? Theme.good : Theme.warn)
+                title("Schlaf", r.sleepAvg.map { Fmt.hm($0) + " h" }, d.flatMap { abs($0) < 5 ? nil : signed($0) + " min" }, (d ?? 0) >= 0 ? Theme.good : Theme.warn)
                 if let s = r.sleepAvg {
                     Bar(fraction: s / max(1, r.sleepNeed), color: Theme.sleep)
                     Text("\(Int(s / max(1, r.sleepNeed) * 100)) % deines Bedarfs" + (r.sleepConsistency.map { ", Zeiten schwanken um ±\(Int($0)) min" } ?? ""))

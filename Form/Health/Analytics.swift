@@ -154,7 +154,7 @@ enum Analytics {
             let perf = min(1.1, s.asleep / max(1, need))
             score += 35 * (perf - 0.88)
             contrib.append(RecoveryPart(name: "Schlaf", points: 35 * (perf - 0.88),
-                                        detail: "\(Fmt.hm(s.asleep)) h von \(Fmt.hm(need)) h Bedarf (\(Int((perf * 100).rounded())) %)"))
+                                        detail: "\(Fmt.hm(s.asleep)) von \(Fmt.hm(need)) h"))
             if perf < 0.8 { parts.append("zu wenig Schlaf") }
         }
         if let rr = d.resp, let b = baseline(days, before: i, \.resp) {

@@ -75,8 +75,10 @@ struct SleepView: View {
         let diff: Double = n.asleep - need
         return VStack(alignment: .leading, spacing: 10) {
             BigValue(value: Fmt.hm(n.asleep), unit: "h", size: 48)
-            Verdict(text: diff >= -900 ? "Dein Bedarf von \(Fmt.hm(need)) h ist gedeckt." : "\(Fmt.hm(-diff)) h weniger als dein Bedarf von \(Fmt.hm(need)) h.",
-                    color: diff >= -900 ? Theme.good : diff > -5400 ? Theme.warn : Theme.bad)
+            Verdict(text: diff >= -600 ? "Dein Bedarf von \(Fmt.hm(need)) h ist gedeckt."
+                        : diff >= -1800 ? "Dein Bedarf von \(Fmt.hm(need)) h ist fast gedeckt."
+                        : "\(diff > -3600 ? "\(Int(-diff / 60)) min" : Fmt.hm(-diff) + " h") weniger als dein Bedarf von \(Fmt.hm(need)) h.",
+                    color: diff >= -1800 ? Theme.good : diff > -5400 ? Theme.warn : Theme.bad)
         }
         .padding(.horizontal, 4)
     }

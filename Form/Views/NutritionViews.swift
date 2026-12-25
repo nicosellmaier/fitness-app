@@ -74,6 +74,7 @@ struct NutritionView: View {
                 .padding(.bottom, 24)
             }
             .screenBackground()
+            .shotScroll()
             .navigationTitle("Ernährung")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

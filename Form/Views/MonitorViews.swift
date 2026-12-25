@@ -83,11 +83,13 @@ struct StrainDetailView: View {
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
-                Card {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("Woher sie kommt").font(.subheadline.weight(.semibold))
-                        share("Herz-Kreislauf", today.cardio, today.total)
-                        share("Muskeln", today.muscular, today.total)
+                if today.total > 0 {
+                    Card {
+                        VStack(alignment: .leading, spacing: 14) {
+                            Text("Woher sie kommt").font(.subheadline.weight(.semibold))
+                            share("Herz-Kreislauf", today.cardio, today.total)
+                            share("Muskeln", today.muscular, today.total)
+                        }
                     }
                 }
                 Card {

@@ -31,6 +31,7 @@ struct TrainingView: View {
             }
             .screenBackground()
             .refreshable { await model.load() }
+            .shotScroll()
             .navigationTitle("Training")
             .navigationDestination(for: TrainingDest.self) { d in
                 switch d {
@@ -292,6 +293,7 @@ struct HistoryView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .contentMargins(.top, 8, for: .scrollContent)
         .navigationTitle("Verlauf")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -472,8 +474,9 @@ struct WorkoutDetailView: View {
             if similar.count >= 2 {
                 let avgPace = similar.compactMap(\.pace).reduce(0, +) / Double(similar.count)
                 let diff = avgPace - p
-                Verdict(text: "\(Fmt.num(abs(diff))) s/km \(diff >= 0 ? "schneller" : "langsamer") als dein Schnitt aus \(similar.count) ähnlich langen Läufen.",
-                        color: diff >= 0 ? Theme.good : Theme.warn)
+                Verdict(text: abs(diff) < 4 ? "So schnell wie dein Schnitt aus \(similar.count) ähnlich langen Läufen."
+                            : "\(Fmt.num(abs(diff))) s/km \(diff >= 0 ? "schneller" : "langsamer") als dein Schnitt aus \(similar.count) ähnlich langen Läufen.",
+                        color: abs(diff) < 4 ? Theme.muted : diff >= 0 ? Theme.good : Theme.warn)
                     .padding(.horizontal, 4)
             }
         }

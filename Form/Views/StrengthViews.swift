@@ -9,10 +9,10 @@ struct StrengthPageView: View {
     @State private var editing: Routine?
     @State private var openSession = false
 
-    /// Am längsten nicht gemachte Routine zuerst
+    /// Am längsten nicht gemachte Routine zuerst, nie gemachte am Ende
     private var routines: [Routine] {
         store.data.routines.enumerated().sorted { a, b in
-            let x = lastDone(a.element) ?? .distantPast, y = lastDone(b.element) ?? .distantPast
+            let x = lastDone(a.element) ?? .distantFuture, y = lastDone(b.element) ?? .distantFuture
             return x != y ? x < y : a.offset < b.offset
         }.map(\.element)
     }
@@ -132,7 +132,7 @@ struct RoutineView: View {
                 Button(store.activeSession == nil ? "Training starten" : "Laufende Einheit öffnen") { start(routine) }
                     .buttonStyle(.main)
                     .disabled(!store.restrictions.strengthAllowed)
-                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .bottomBar()
             }
             .navigationTitle(routine.name)
             .navigationBarTitleDisplayMode(.large)
